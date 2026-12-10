@@ -50,11 +50,16 @@ class DashdotHome extends ConsumerWidget {
           ref.invalidate(dashdotConfigProvider(instance));
         }
 
+        // At wide widths the tab bar hugs the left edge at its natural
+        // width instead of stretching tabs across the whole window.
+        final bool wide = MediaQuery.sizeOf(context).width >= 1100;
         return DefaultTabController(
           length: 2,
           child: Column(
             children: [
               TabBar(
+                isScrollable: wide,
+                tabAlignment: wide ? TabAlignment.start : null,
                 tabs: const [
                   Tab(text: 'Live Metrics'),
                   Tab(text: 'System Information'),
@@ -71,7 +76,16 @@ class DashdotHome extends ConsumerWidget {
                     EasyRefresh(
                       header: refreshHeader,
                       onRefresh: onRefresh,
-                      child: ListView(
+                      // At wide widths the column caps at 1100dp, centered.
+                      child: LayoutBuilder(
+                        builder: (BuildContext context, BoxConstraints constraints) {
+                          final double inset = constraints.maxWidth >= 1080
+                              ? ((constraints.maxWidth - 1100) / 2)
+                                    .clamp(0.0, double.infinity)
+                              : 0;
+                          return Padding(
+                            padding: EdgeInsets.symmetric(horizontal: inset),
+                            child: ListView(
                         padding: const EdgeInsets.all(Insets.md),
                         children: [
                           DashdotRingMetricsCard(instance: instance),
@@ -81,12 +95,23 @@ class DashdotHome extends ConsumerWidget {
                           const SizedBox(height: Insets.md),
                           DashdotStatsRow(instance: instance),
                         ],
+                            ),
+                          );
+                        },
                       ),
                     ),
                     EasyRefresh(
                       header: refreshHeader,
                       onRefresh: onRefresh,
-                      child: ListView(
+                      child: LayoutBuilder(
+                        builder: (BuildContext context, BoxConstraints constraints) {
+                          final double inset = constraints.maxWidth >= 1080
+                              ? ((constraints.maxWidth - 1100) / 2)
+                                    .clamp(0.0, double.infinity)
+                              : 0;
+                          return Padding(
+                            padding: EdgeInsets.symmetric(horizontal: inset),
+                            child: ListView(
                         padding: const EdgeInsets.all(Insets.md),
                         children: [
                           Padding(
@@ -302,6 +327,9 @@ class DashdotHome extends ConsumerWidget {
                                 ),
                           ],
                         ],
+                            ),
+                          );
+                        },
                       ),
                     ),
                   ],
