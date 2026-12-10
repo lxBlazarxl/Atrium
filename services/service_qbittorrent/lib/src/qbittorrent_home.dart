@@ -339,38 +339,73 @@ class _TorrentsTabState extends ConsumerState<_TorrentsTab> {
               messageText: 'Last updated at %T',
             ),
             onRefresh: () async => _refresh(),
-            child: CustomScrollView(
-              controller: _scrollController,
-              physics: const AlwaysScrollableScrollPhysics(),
-              slivers: <Widget>[
-                SliverToBoxAdapter(
-                  child: _TopControlBar(instance: instance),
-                ),
-                if (list.isEmpty)
-                  const SliverToBoxAdapter(
-                    child: Padding(
-                      padding: EdgeInsets.only(top: 60),
-                      child: EmptyView(
-                        icon: Icons.cloud_download_outlined,
-                        title: 'No torrents',
-                        message:
-                            'Tap + to add a magnet, URL, or .torrent file.',
-                      ),
+            // At wide widths (desktop, tablet landscape) the single-column
+            // phone list stretches edge to edge; lay the same tiles out in a
+            // two-column grid instead. Below the breakpoint the list is
+            // unchanged.
+            child: LayoutBuilder(
+              builder: (BuildContext context, BoxConstraints constraints) {
+                final bool wide = constraints.maxWidth >= 1080;
+                return CustomScrollView(
+                  controller: _scrollController,
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  slivers: <Widget>[
+                    SliverToBoxAdapter(
+                      child: _TopControlBar(instance: instance),
                     ),
-                  )
-                else
-                  SliverPadding(
-                    padding: const EdgeInsets.only(bottom: 80),
-                    sliver: SliverList.builder(
-                      itemCount: list.length,
-                      itemBuilder: (BuildContext context, int index) =>
-                          _TorrentTile(
-                        instance: instance,
-                        torrent: list[index],
+                    if (list.isEmpty)
+                      const SliverToBoxAdapter(
+                        child: Padding(
+                          padding: EdgeInsets.only(top: 60),
+                          child: EmptyView(
+                            icon: Icons.cloud_download_outlined,
+                            title: 'No torrents',
+                            message:
+                                'Tap + to add a magnet, URL, or .torrent file.',
+                          ),
+                        ),
+                      )
+                    else if (wide)
+                      SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(
+                          Insets.md,
+                          0,
+                          Insets.md,
+                          80,
+                        ),
+                        sliver: SliverGrid(
+                          gridDelegate:
+                              const SliverGridDelegateWithMaxCrossAxisExtent(
+                            maxCrossAxisExtent: 620,
+                            crossAxisSpacing: Insets.md,
+                            // Row content height at default text scale, with
+                            // headroom for the two-line title.
+                            mainAxisExtent: 220,
+                          ),
+                          delegate: SliverChildBuilderDelegate(
+                            (BuildContext context, int index) => _TorrentTile(
+                              instance: instance,
+                              torrent: list[index],
+                            ),
+                            childCount: list.length,
+                          ),
+                        ),
+                      )
+                    else
+                      SliverPadding(
+                        padding: const EdgeInsets.only(bottom: 80),
+                        sliver: SliverList.builder(
+                          itemCount: list.length,
+                          itemBuilder: (BuildContext context, int index) =>
+                              _TorrentTile(
+                            instance: instance,
+                            torrent: list[index],
+                          ),
+                        ),
                       ),
-                    ),
-                  ),
-              ],
+                  ],
+                );
+              },
             ),
           );
         },
@@ -1070,8 +1105,7 @@ class _TorrentTileState extends ConsumerState<_TorrentTile> {
     final bool upActive = torrent.upspeed > 0;
     // Sorted by a session total, the card shows the figure it is sorted by.
     final QbitSortField sortField = ref.watch(
-      qbitSortProvider(widget.instance)
-          .select((QbitSortConfig c) => c.field),
+      qbitSortProvider(widget.instance).select((QbitSortConfig c) => c.field),
     );
     final (IconData, int)? session = switch (sortField) {
       QbitSortField.sessionUp => (Icons.north, torrent.uploadedSession),
@@ -1200,7 +1234,8 @@ class _TorrentTileState extends ConsumerState<_TorrentTile> {
                                     : cs.onSurfaceVariant,
                               ),
                             ),
-                            if (session case (final IconData icon, final int bytes))
+                            if (session
+                                case (final IconData icon, final int bytes))
                               Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: <Widget>[
@@ -1769,4 +1804,3 @@ String fmtBytes(num bytes) {
       : value.toStringAsFixed(1);
   return '$text ${units[unit]}';
 }
-
