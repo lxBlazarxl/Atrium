@@ -34,6 +34,72 @@ class TracearrHomeScreen extends ConsumerWidget {
     final unackViolationsCount =
         violationsAsync.value?.where((v) => !v.acknowledged).length ?? 0;
 
+    // At wide widths (desktop, tablet landscape) the bottom bar becomes a
+    // rail beside the content, and the tab content caps at a centered
+    // readable width; below the breakpoint it is unchanged.
+    final bool wide = MediaQuery.sizeOf(context).width >= 1100;
+
+    void selectTab(int index) {
+      if (index == currentIndex) {
+        ref
+            .read(
+              tracearrHomeScrollToTopProvider((instance, index)).notifier,
+            )
+            .update((state) => state + 1);
+      } else {
+        ref.read(tracearrActiveTabProvider(instance).notifier).state = index;
+      }
+    }
+
+    final List<(Widget, Widget, String)> destinationData =
+        <(Widget, Widget, String)>[
+      (
+        const Icon(Icons.dashboard_outlined),
+        const Icon(Icons.dashboard),
+        'Overview',
+      ),
+      (
+        activeStreamsCount > 0
+            ? Badge.count(
+                count: activeStreamsCount,
+                child: const Icon(Icons.sensors_outlined),
+              )
+            : const Icon(Icons.sensors_outlined),
+        activeStreamsCount > 0
+            ? Badge.count(
+                count: activeStreamsCount,
+                child: const Icon(Icons.sensors),
+              )
+            : const Icon(Icons.sensors),
+        'Activity',
+      ),
+      (
+        const Icon(Icons.video_library_outlined),
+        const Icon(Icons.video_library),
+        'Media',
+      ),
+      (
+        const Icon(Icons.people_outline),
+        const Icon(Icons.people),
+        'People',
+      ),
+      (
+        unackViolationsCount > 0
+            ? Badge.count(
+                count: unackViolationsCount,
+                child: const Icon(Icons.shield_outlined),
+              )
+            : const Icon(Icons.shield_outlined),
+        unackViolationsCount > 0
+            ? Badge.count(
+                count: unackViolationsCount,
+                child: const Icon(Icons.shield),
+              )
+            : const Icon(Icons.shield),
+        'Security',
+      ),
+    ];
+
     final destinations = <Widget>[
       // Destination 0: Overview (Fleet Health, 24h Summary, Live Pulse, 7d Trends)
       OverviewTab(instance: instance),
@@ -46,6 +112,9 @@ class TracearrHomeScreen extends ConsumerWidget {
       // Destination 4: Security (Sentinel Violation Incident Ledger & Triage)
       SecurityTab(instance: instance),
     ];
+
+    final Widget stack =
+        IndexedStack(index: currentIndex, children: destinations);
 
     return Scaffold(
       drawerEdgeDragWidth:
@@ -117,15 +186,49 @@ class TracearrHomeScreen extends ConsumerWidget {
                 // Return to main dashboard
                 GoRouter.of(context).go(AtriumRoutes.dashboard);
               },
-              child: IndexedStack(
-                index: currentIndex,
-                children: destinations,
-              ),
+              child: wide
+                  ? Row(
+                      children: <Widget>[
+                        NavigationRail(
+                          selectedIndex: currentIndex,
+                          labelType: NavigationRailLabelType.all,
+                          onDestinationSelected: selectTab,
+                          destinations: <NavigationRailDestination>[
+                            for (final (Widget icon, Widget selectedIcon, String label)
+                                in destinationData)
+                              NavigationRailDestination(
+                                icon: icon,
+                                selectedIcon: selectedIcon,
+                                label: Text(label),
+                              ),
+                          ],
+                        ),
+                        const VerticalDivider(width: 1),
+                        Expanded(
+                          child: LayoutBuilder(
+                            builder: (BuildContext context,
+                                BoxConstraints constraints,) {
+                              final double inset =
+                                  ((constraints.maxWidth - 1100) / 2)
+                                      .clamp(0.0, double.infinity);
+                              return Padding(
+                                padding:
+                                    EdgeInsets.symmetric(horizontal: inset),
+                                child: stack,
+                              );
+                            },
+                          ),
+                        ),
+                      ],
+                    )
+                  : stack,
             );
           },
         ),
       ),
-      bottomNavigationBar: AnimatedContainer(
+      bottomNavigationBar: wide
+          ? null
+          : AnimatedContainer(
         duration: const Duration(milliseconds: 200),
         height: isNavbarVisible ? 80 : 0,
         child: SingleChildScrollView(
@@ -134,66 +237,15 @@ class TracearrHomeScreen extends ConsumerWidget {
             height: 80,
             child: NavigationBar(
               selectedIndex: currentIndex,
-              onDestinationSelected: (int index) {
-                if (index == currentIndex) {
-                  ref
-                      .read(
-                        tracearrHomeScrollToTopProvider(
-                          (instance, index),
-                        ).notifier,
-                      )
-                      .update((state) => state + 1);
-                } else {
-                  ref.read(tracearrActiveTabProvider(instance).notifier).state =
-                      index;
-                }
-              },
-              destinations: [
-                const NavigationDestination(
-                  icon: Icon(Icons.dashboard_outlined),
-                  selectedIcon: Icon(Icons.dashboard),
-                  label: 'Overview',
-                ),
-                NavigationDestination(
-                  icon: activeStreamsCount > 0
-                      ? Badge.count(
-                          count: activeStreamsCount,
-                          child: const Icon(Icons.sensors_outlined),
-                        )
-                      : const Icon(Icons.sensors_outlined),
-                  selectedIcon: activeStreamsCount > 0
-                      ? Badge.count(
-                          count: activeStreamsCount,
-                          child: const Icon(Icons.sensors),
-                        )
-                      : const Icon(Icons.sensors),
-                  label: 'Activity',
-                ),
-                const NavigationDestination(
-                  icon: Icon(Icons.video_library_outlined),
-                  selectedIcon: Icon(Icons.video_library),
-                  label: 'Media',
-                ),
-                const NavigationDestination(
-                  icon: Icon(Icons.people_outline),
-                  selectedIcon: Icon(Icons.people),
-                  label: 'People',
-                ),
-                NavigationDestination(
-                  icon: unackViolationsCount > 0
-                      ? Badge.count(
-                          count: unackViolationsCount,
-                          child: const Icon(Icons.shield_outlined),
-                        )
-                      : const Icon(Icons.shield_outlined),
-                  selectedIcon: unackViolationsCount > 0
-                      ? Badge.count(
-                          count: unackViolationsCount,
-                          child: const Icon(Icons.shield),
-                        )
-                      : const Icon(Icons.shield),
-                  label: 'Security',
-                ),
+              onDestinationSelected: selectTab,
+              destinations: <NavigationDestination>[
+                for (final (Widget icon, Widget selectedIcon, String label)
+                    in destinationData)
+                  NavigationDestination(
+                    icon: icon,
+                    selectedIcon: selectedIcon,
+                    label: label,
+                  ),
               ],
             ),
           ),
