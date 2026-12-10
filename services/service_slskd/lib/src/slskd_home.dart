@@ -36,6 +36,32 @@ class SlskdHome extends ConsumerWidget {
       slskdBottomNavVisibleProvider(instance),
     );
 
+    // At wide widths (desktop, tablet landscape) the bottom bar becomes a
+    // rail beside the content, and the tab content caps at a centered
+    // readable width; below the breakpoint it is unchanged.
+    final bool wide = MediaQuery.sizeOf(context).width >= 1100;
+
+    void selectTab(int index) {
+      if (index == currentIndex) {
+        ref.read(slskdBottomNavVisibleProvider(instance).notifier).state = true;
+        ref
+            .read(slskdScrollToTopProvider((instance, index)).notifier)
+            .update((int state) => state + 1);
+      } else {
+        ref.read(slskdBottomNavVisibleProvider(instance).notifier).state = true;
+        ref.read(slskdActiveTabProvider(instance).notifier).state = index;
+      }
+    }
+
+    const List<(IconData, IconData, String)> destinations =
+        <(IconData, IconData, String)>[
+      (Icons.swap_vert_rounded, Icons.swap_vert_rounded, 'Transfers'),
+      (Icons.search_rounded, Icons.search_rounded, 'Search'),
+      (Icons.folder_outlined, Icons.folder_rounded, 'Browse'),
+      (Icons.forum_outlined, Icons.forum_rounded, 'Community'),
+      (Icons.dns_outlined, Icons.dns_rounded, 'System'),
+    ];
+
     return Scaffold(
       drawerEdgeDragWidth: drawer != null
           ? MediaQuery.sizeOf(context).width * 0.15
@@ -95,6 +121,8 @@ class SlskdHome extends ConsumerWidget {
               SlskdCommunityTab(instance: instance, onOpenDrawer: openDrawer),
               SlskdSystemTab(instance: instance, onOpenDrawer: openDrawer),
             ];
+            final Widget stack =
+                IndexedStack(index: currentIndex, children: tabs);
 
             return PopScope<Object?>(
               canPop: false,
@@ -175,54 +203,57 @@ class SlskdHome extends ConsumerWidget {
                 // 4. Exit to Dashboard
                 GoRouter.of(context).go(AtriumRoutes.dashboard);
               },
-              child: IndexedStack(index: currentIndex, children: tabs),
+              child: wide
+                  ? Row(
+                      children: <Widget>[
+                        NavigationRail(
+                          selectedIndex: currentIndex,
+                          labelType: NavigationRailLabelType.all,
+                          onDestinationSelected: selectTab,
+                          destinations: <NavigationRailDestination>[
+                            for (final (IconData icon, IconData selectedIcon, String label)
+                                in destinations)
+                              NavigationRailDestination(
+                                icon: Icon(icon),
+                                selectedIcon: Icon(selectedIcon),
+                                label: Text(label),
+                              ),
+                          ],
+                        ),
+                        const VerticalDivider(width: 1),
+                        Expanded(
+                          child: LayoutBuilder(
+                            builder: (BuildContext context,
+                                BoxConstraints constraints,) {
+                              final double inset =
+                                  ((constraints.maxWidth - 1100) / 2)
+                                      .clamp(0.0, double.infinity);
+                              return Padding(
+                                padding: EdgeInsets.symmetric(horizontal: inset),
+                                child: stack,
+                              );
+                            },
+                          ),
+                        ),
+                      ],
+                    )
+                  : stack,
             );
           },
         ),
       ),
-      bottomNavigationBar: AtriumBottomNav(
+      bottomNavigationBar: wide ? null : AtriumBottomNav(
         visible: isNavbarVisible,
         selectedIndex: currentIndex,
-        onDestinationSelected: (int index) {
-          if (index == currentIndex) {
-            ref
-                .read(slskdBottomNavVisibleProvider(instance).notifier)
-                .state = true;
-            ref
-                .read(slskdScrollToTopProvider((instance, index)).notifier)
-                .update((int state) => state + 1);
-          } else {
-            ref.read(slskdBottomNavVisibleProvider(instance).notifier).state = true;
-            ref.read(slskdActiveTabProvider(instance).notifier).state =
-                index;
-          }
-        },
-        destinations: const <NavigationDestination>[
-          NavigationDestination(
-            icon: Icon(Icons.swap_vert_rounded),
-            selectedIcon: Icon(Icons.swap_vert_rounded),
-            label: 'Transfers',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.search_rounded),
-            selectedIcon: Icon(Icons.search_rounded),
-            label: 'Search',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.folder_outlined),
-            selectedIcon: Icon(Icons.folder_rounded),
-            label: 'Browse',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.forum_outlined),
-            selectedIcon: Icon(Icons.forum_rounded),
-            label: 'Community',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.dns_outlined),
-            selectedIcon: Icon(Icons.dns_rounded),
-            label: 'System',
-          ),
+        onDestinationSelected: selectTab,
+        destinations: <NavigationDestination>[
+          for (final (IconData icon, IconData selectedIcon, String label)
+              in destinations)
+            NavigationDestination(
+              icon: Icon(icon),
+              selectedIcon: Icon(selectedIcon),
+              label: label,
+            ),
         ],
       ),
     );
