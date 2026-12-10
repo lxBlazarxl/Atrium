@@ -32,7 +32,16 @@ class GlancesHome extends ConsumerWidget {
           ),
         onRefresh: () async =>
             ref.refresh(glancesStatsProvider(instance).future),
-        child: ListView(
+        // At wide widths the dashboard column caps at 1100dp, centered,
+        // instead of stretching stat cards edge to edge.
+        child: LayoutBuilder(
+          builder: (BuildContext context, BoxConstraints constraints) {
+            final double inset = constraints.maxWidth >= 1080
+                ? ((constraints.maxWidth - 1100) / 2).clamp(0.0, double.infinity)
+                : 0;
+            return Padding(
+              padding: EdgeInsets.symmetric(horizontal: inset),
+              child: ListView(
           padding: Insets.page,
           children: <Widget>[
             Card(
@@ -84,6 +93,9 @@ class GlancesHome extends ConsumerWidget {
             _buildSectionHeader(context, 'Disks', Icons.storage_outlined),
             ...stats.disks.map((GlancesDisk d) => _buildDiskCard(context, d)),
           ],
+              ),
+            );
+          },
         ),
       ),
       loading: () => const Center(child: ExpressiveProgressIndicator()),
