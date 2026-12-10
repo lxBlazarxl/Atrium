@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:service_plex/service_plex.dart';
+import 'package:service_seerr/service_seerr.dart';
 import 'package:service_speedtest_tracker/service_speedtest_tracker.dart';
 
 import '../connection_test/connection_test_result.dart';
@@ -69,6 +70,13 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
   /// qBittorrent 5.2+ supports both username/password and API-key auth; this
   /// tracks which the user picked (qBit only).
   bool _qbitUseApiKey = false;
+
+  /// Seerr takes either its API key, which acts as the owner, or one person's
+  /// own account; this tracks which the user picked (Seerr only).
+  bool _seerrSignIn = false;
+
+  /// Which kind of account a Seerr sign-in uses.
+  SeerrAccountKind _seerrAccount = SeerrAccountKind.local;
   bool _testingConnection = false;
   Map<String, ConnectionTestResult> _connectionResults =
       <String, ConnectionTestResult>{};
@@ -134,9 +142,22 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
     // A qBittorrent instance saved with key auth reopens on the API-key tab.
     _qbitUseApiKey = instance.kind == ServiceKind.qbittorrent &&
         instance.auth is InstanceAuthApiKey;
+    // A Seerr instance saved with an account reopens on the sign-in tab.
+    if (instance.kind == ServiceKind.seerr) {
+      final SeerrSignIn? signIn = SeerrSignIn.fromAuth(instance.auth);
+      _seerrSignIn = signIn != null;
+      _seerrAccount = signIn?.kind ?? SeerrAccountKind.local;
+    }
   }
 
   InstanceAuth _buildAuth() {
+    if (_kind == ServiceKind.seerr && _seerrSignIn) {
+      return SeerrSignIn(
+        kind: _seerrAccount,
+        username: _username.text.trim(),
+        password: _password.text,
+      ).toAuth();
+    }
     return switch (_kind.authStyle) {
       AuthStyle.apiKey => InstanceAuth.apiKey(apiKey: _apiKey.text.trim()),
       AuthStyle.bearerToken => InstanceAuth.apiKey(apiKey: _apiKey.text.trim()),
@@ -278,7 +299,8 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
   }
 
   bool get _warnAboutExternalHttp {
-    if (_kind != ServiceKind.speedtestTracker) {
+    if (_kind != ServiceKind.speedtestTracker &&
+        _kind != ServiceKind.technitium) {
       return false;
     }
     final Uri? uri = Uri.tryParse(_externalUrl.text.trim());
@@ -336,12 +358,27 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
       }
     } finally {
       if (mounted) {
+        // Results belong to the form as it was tested. Anything edited since
+        // has already cleared them, and putting them back would offer an old
+        // address over the one now typed.
+        final bool unchanged = _buildInstance(
+              widget.instanceId ?? 'connection-test',
+            ) ==
+            candidate;
         setState(() {
           _testingConnection = false;
-          _connectionResults = results;
+          _connectionResults =
+              unchanged ? results : <String, ConnectionTestResult>{};
         });
       }
     }
+  }
+
+  /// Puts the address the test found into the field it was testing, and tests
+  /// again so the result shows it working.
+  void _useSuggestedUrl(String which, String url) {
+    (which == 'External' ? _externalUrl : _localUrl).text = url;
+    _testConnection();
   }
 
   Future<void> _delete() async {
@@ -630,7 +667,8 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
                     _kind == ServiceKind.dashdot ||
                     _kind == ServiceKind.gluetun ||
                     _kind == ServiceKind.qbittorrent ||
-                    _kind == ServiceKind.slskd) ...<Widget>[
+                    _kind == ServiceKind.slskd ||
+                    _kind == ServiceKind.gotify) ...<Widget>[
                   const SizedBox(height: Insets.md),
                   TextFormField(
                     controller: _pollingInterval,
@@ -700,9 +738,25 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
                         ),
                         const SizedBox(width: Insets.sm),
                         Expanded(
-                          child: Text(
-                            '${entry.key}: ${entry.value.message}',
-                            style: theme.textTheme.bodyMedium,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              Text(
+                                '${entry.key}: ${entry.value.message}',
+                                style: theme.textTheme.bodyMedium,
+                              ),
+                              if (entry.value.suggestedUrl
+                                  case final String suggested)
+                                TextButton(
+                                  onPressed: _testingConnection
+                                      ? null
+                                      : () => _useSuggestedUrl(
+                                            entry.key,
+                                            suggested,
+                                          ),
+                                  child: const Text('Use this address'),
+                                ),
+                            ],
                           ),
                         ),
                       ],
@@ -733,9 +787,104 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
     );
   }
 
+  /// Seerr's API key, or a person's own Seerr, Jellyfin or Emby account so
+  /// friends and family get only what their Seerr permissions allow.
+  List<Widget> _seerrAuthFields() {
+    final bool local = _seerrAccount == SeerrAccountKind.local;
+    return <Widget>[
+      SegmentedButton<bool>(
+        segments: const <ButtonSegment<bool>>[
+          ButtonSegment<bool>(
+            value: false,
+            label: Text('API key'),
+            icon: Icon(Icons.key),
+          ),
+          ButtonSegment<bool>(
+            value: true,
+            label: Text('Sign in'),
+            icon: Icon(Icons.person_outline),
+          ),
+        ],
+        selected: <bool>{_seerrSignIn},
+        onSelectionChanged: (Set<bool> s) => setState(() {
+          _seerrSignIn = s.first;
+          _connectionResults = <String, ConnectionTestResult>{};
+        }),
+      ),
+      const SizedBox(height: Insets.md),
+      if (!_seerrSignIn)
+        TextFormField(
+          controller: _apiKey,
+          decoration: const InputDecoration(
+            border: OutlineInputBorder(),
+            labelText: 'API key',
+            helperText: 'Settings, General in Seerr. Acts as the Seerr owner.',
+          ),
+          autocorrect: false,
+          onChanged: _clearConnectionTest,
+          validator: (String? v) =>
+              (v == null || v.trim().isEmpty) ? 'Required' : null,
+        )
+      else ...<Widget>[
+        SegmentedButton<SeerrAccountKind>(
+          segments: const <ButtonSegment<SeerrAccountKind>>[
+            ButtonSegment<SeerrAccountKind>(
+              value: SeerrAccountKind.local,
+              label: Text('Seerr account'),
+            ),
+            ButtonSegment<SeerrAccountKind>(
+              value: SeerrAccountKind.mediaServer,
+              label: Text('Jellyfin or Emby'),
+            ),
+          ],
+          selected: <SeerrAccountKind>{_seerrAccount},
+          onSelectionChanged: (Set<SeerrAccountKind> s) => setState(() {
+            _seerrAccount = s.first;
+            _connectionResults = <String, ConnectionTestResult>{};
+          }),
+        ),
+        const SizedBox(height: Insets.md),
+        TextFormField(
+          controller: _username,
+          decoration: InputDecoration(
+            border: const OutlineInputBorder(),
+            labelText: local ? 'Email' : 'Username',
+          ),
+          keyboardType:
+              local ? TextInputType.emailAddress : TextInputType.text,
+          autocorrect: false,
+          textInputAction: TextInputAction.next,
+          onChanged: _clearConnectionTest,
+          validator: (String? v) =>
+              (v == null || v.trim().isEmpty) ? 'Required' : null,
+        ),
+        const SizedBox(height: Insets.md),
+        TextFormField(
+          controller: _password,
+          decoration: InputDecoration(
+            border: const OutlineInputBorder(),
+            // A Jellyfin or Emby account may have no password.
+            labelText: local ? 'Password' : 'Password (Optional)',
+            helperText:
+                'What this account may do follows its permissions in Seerr.',
+            helperMaxLines: 2,
+          ),
+          obscureText: true,
+          onChanged: _clearConnectionTest,
+          validator: local
+              ? (String? v) => (v == null || v.isEmpty) ? 'Required' : null
+              : (String? v) => null,
+        ),
+      ],
+    ];
+  }
+
   List<Widget> _authFields() {
     switch (_kind.authStyle) {
       case AuthStyle.apiKey:
+        if (_kind == ServiceKind.seerr) {
+          return _seerrAuthFields();
+        }
         if (_kind == ServiceKind.myspeed) {
           return <Widget>[
             TextFormField(
@@ -777,6 +926,26 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
             ),
           ];
         }
+        if (_kind == ServiceKind.gotify) {
+          return <Widget>[
+            TextFormField(
+              controller: _apiKey,
+              decoration: const InputDecoration(
+                border: OutlineInputBorder(),
+                labelText: 'Client token',
+                helperText: 'Create one under Clients in Gotify. An app '
+                    'token can only send messages, not read them.',
+                helperMaxLines: 2,
+              ),
+              obscureText: true,
+              autocorrect: false,
+              enableSuggestions: false,
+              onChanged: _clearConnectionTest,
+              validator: (String? v) =>
+                  (v == null || v.trim().isEmpty) ? 'Required' : null,
+            ),
+          ];
+        }
         // Gluetun's control server and slskd can run without auth, through a role with
         // auth = "none" or SLSKD_NO_AUTH=true, and then there is no key to give.
         final bool keyOptional =
@@ -787,11 +956,13 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
             decoration: InputDecoration(
               border: const OutlineInputBorder(),
               labelText: keyOptional ? 'API key (optional)' : 'API key',
-              helperText: keyOptional
-                  ? (_kind == ServiceKind.slskd
-                      ? 'Leave empty if authentication is disabled in slskd.'
-                      : 'Leave empty if the control server has auth turned off.')
-                  : null,
+              helperText: _kind == ServiceKind.technitium
+                  ? 'Create an API token in Administration > API Tokens in the Technitium console.'
+                  : keyOptional
+                      ? (_kind == ServiceKind.slskd
+                          ? 'Leave empty if authentication is disabled in slskd.'
+                          : 'Leave empty if the control server has auth turned off.')
+                      : null,
             ),
             autocorrect: false,
             onChanged: _clearConnectionTest,
@@ -846,7 +1017,9 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
         // lock users out of a perfectly reachable server.
         final bool authOptional = _kind == ServiceKind.transmission ||
             _kind == ServiceKind.rtorrent ||
-            _kind == ServiceKind.adguardHome;
+            _kind == ServiceKind.adguardHome ||
+            // Only a Glances with a password set asks for these.
+            _kind == ServiceKind.glances;
         // Emby/Jellyfin accounts may legitimately have no password; every other
         // username/password service (e.g. qBittorrent) requires one, where an
         // empty submission guarantees a failed login.
@@ -871,6 +1044,12 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
             decoration: InputDecoration(
               border: const OutlineInputBorder(),
               labelText: authOptional ? 'Username (Optional)' : 'Username',
+              // Glances' own default. A login exists only when a password is set
+              // (`-w --password` in Glances 4, glances.conf in Glances 5).
+              hintText: _kind == ServiceKind.glances ? 'glances' : null,
+              helperText: _kind == ServiceKind.glances
+                  ? 'Only if Glances has a password set'
+                  : null,
             ),
             autocorrect: false,
             textInputAction: TextInputAction.next,
@@ -953,12 +1132,15 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
     }
   }
 
-  /// At least one of local / external must be a valid URL.
-  String? _validateUrlsTogether(String? _) {
+  /// At least one of local / external must be a valid URL, and any entered URL must be valid.
+  String? _validateUrlsTogether(String? value) {
     final bool localOk = _isValidUrl(_localUrl.text);
     final bool externalOk = _isValidUrl(_externalUrl.text);
     if (!localOk && !externalOk) {
       return 'Enter at least one valid URL (local or external)';
+    }
+    if (value != null && value.trim().isNotEmpty && !_isValidUrl(value)) {
+      return 'Enter a valid URL';
     }
     return null;
   }

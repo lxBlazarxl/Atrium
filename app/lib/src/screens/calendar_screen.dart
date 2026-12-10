@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:collection/collection.dart';
 import 'package:core_models/core_models.dart';
 import 'package:core_router/core_router.dart';
@@ -13,6 +14,7 @@ import 'package:service_radarr/service_radarr.dart';
 import 'package:service_sonarr/service_sonarr.dart';
 
 import '../arr_artwork.dart';
+import 'calendar_groups.dart';
 
 /// Aggregated calendar event representation.
 sealed class CalendarEvent {
@@ -72,7 +74,7 @@ class RadarrCalendarEvent extends CalendarEvent {
     if (general != null && general.isAfter(start) && general.isBefore(end)) {
       return general;
     }
-    return cinemas ?? digital ?? physical ?? general ?? DateTime.now();
+    return cinemas ?? digital ?? physical ?? general ?? clock.now();
   }
 
   @override
@@ -110,9 +112,9 @@ class SonarrCalendarEvent extends CalendarEvent {
   @override
   DateTime get date {
     if (episode.airDateUtc == null || episode.airDateUtc!.isEmpty) {
-      return DateTime.now();
+      return clock.now();
     }
-    return (DateTime.tryParse(episode.airDateUtc!) ?? DateTime.now()).toLocal();
+    return (DateTime.tryParse(episode.airDateUtc!) ?? clock.now()).toLocal();
   }
 
   @override
@@ -154,9 +156,9 @@ class LidarrCalendarEvent extends CalendarEvent {
   @override
   DateTime get date {
     if (album.releaseDate == null || album.releaseDate!.isEmpty) {
-      return DateTime.now();
+      return clock.now();
     }
-    return (DateTime.tryParse(album.releaseDate!) ?? DateTime.now()).toLocal();
+    return (DateTime.tryParse(album.releaseDate!) ?? clock.now()).toLocal();
   }
 
   @override
@@ -296,10 +298,32 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
   late DateTime _visibleMonth;
   late DateTime _selectedDay;
 
+  // List view opens at today: the first day from today with releases, or the
+  // last one when they are all past. That day is the list's centre, so
+  // offset zero puts it at the top. These track when to jump back there.
+  static const Key _laterKey = ValueKey<String>('calendar-list-later');
+  final ScrollController _listScroll = ScrollController();
+  bool _anchorPending = true;
+  DateTime? _listMonth;
+
+  @override
+  void dispose() {
+    _listScroll.dispose();
+    super.dispose();
+  }
+
+  /// Puts the anchored day at the top, or the top of the list when this
+  /// month has none.
+  void _scrollToAnchor() {
+    if (mounted && _listScroll.hasClients) {
+      _listScroll.jumpTo(0);
+    }
+  }
+
   @override
   void initState() {
     super.initState();
-    final DateTime now = DateTime.now();
+    final DateTime now = clock.now();
     _visibleMonth = DateTime(now.year, now.month);
     _selectedDay = DateTime(now.year, now.month, now.day);
   }
@@ -349,10 +373,11 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
   }
 
   void _goToToday() {
-    final DateTime now = DateTime.now();
+    final DateTime now = clock.now();
     setState(() {
       _visibleMonth = DateTime(now.year, now.month);
       _selectedDay = DateTime(now.year, now.month, now.day);
+      _anchorPending = true;
     });
   }
 
@@ -584,9 +609,14 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
               ),
               tooltip:
                   showListView ? 'Switch to grid view' : 'Switch to list view',
-              onPressed: () => ref
-                  .read(preferencesProvider.notifier)
-                  .setCalendarListView(!showListView),
+              onPressed: () {
+                if (!showListView) {
+                  _anchorPending = true;
+                }
+                ref
+                    .read(preferencesProvider.notifier)
+                    .setCalendarListView(!showListView);
+              },
             ),
             const SizedBox(width: 8),
           ],
@@ -604,12 +634,49 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
             }
 
             final ThemeData theme = Theme.of(context);
-            final DateTime now = DateTime.now();
+            final DateTime now = clock.now();
 
             final Widget content;
             if (showListView) {
               final List<DateTime> eventDates = entriesMap.keys.toList()
                 ..sort((a, b) => a.compareTo(b));
+
+              final DateTime today = DateTime(now.year, now.month, now.day);
+              final bool thisMonth = _visibleMonth.year == now.year &&
+                  _visibleMonth.month == now.month;
+              final DateTime? anchor = thisMonth && eventDates.isNotEmpty
+                  ? eventDates.firstWhere(
+                      (DateTime d) => !d.isBefore(today),
+                      orElse: () => eventDates.last,
+                    )
+                  : null;
+              // Rows from the anchor day on, and the rows before it.
+              final List<Widget> later = <Widget>[];
+              final List<Widget> earlier = <Widget>[];
+              for (final DateTime date in eventDates) {
+                final List<Widget> rows =
+                    anchor != null && date.isBefore(anchor) ? earlier : later;
+                rows.add(
+                  Padding(
+                    padding: const EdgeInsets.only(
+                      top: Insets.md,
+                      bottom: Insets.xs,
+                    ),
+                    child: _DateHeader(date: date),
+                  ),
+                );
+                for (final CalendarGroup group
+                    in groupCalendarEvents(entriesMap[date]!)) {
+                  rows.add(_EventTile(key: ValueKey<Object>(group.id), group: group));
+                }
+              }
+
+              if (_anchorPending || _listMonth != _visibleMonth) {
+                _anchorPending = false;
+                _listMonth = _visibleMonth;
+                WidgetsBinding.instance
+                    .addPostFrameCallback((_) => _scrollToAnchor());
+              }
 
               content = GestureDetector(
                 onHorizontalDragEnd: (DragEndDetails details) {
@@ -621,129 +688,155 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                   }
                 },
                 behavior: HitTestBehavior.translucent,
-                child: ListView(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  padding: Insets.page,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: <Widget>[
-                    Row(
-                      children: <Widget>[
-                        Expanded(
-                          child: InkWell(
-                            onTap: () => _showMonthYearPicker(context),
-                            borderRadius: BorderRadius.circular(8),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: Insets.xs,
-                                vertical: 4,
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisSize: MainAxisSize.min,
-                                children: <Widget>[
-                                  Text(
-                                    DateFormat('yyyy').format(_visibleMonth),
-                                    style: theme.textTheme.labelSmall?.copyWith(
-                                      color: theme.colorScheme.outline,
-                                      fontWeight: FontWeight.bold,
-                                      letterSpacing: 1.2,
+                    // The month and its controls stay put while the days
+                    // scroll, since the list opens part way down.
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        Insets.lg,
+                        Insets.lg,
+                        Insets.lg,
+                        Insets.xs,
+                      ),
+                      child: Row(
+                        children: <Widget>[
+                          Expanded(
+                            child: InkWell(
+                              onTap: () => _showMonthYearPicker(context),
+                              borderRadius: BorderRadius.circular(8),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: Insets.xs,
+                                  vertical: 4,
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: <Widget>[
+                                    Text(
+                                      DateFormat('yyyy').format(_visibleMonth),
+                                      style: theme.textTheme.labelSmall?.copyWith(
+                                        color: theme.colorScheme.outline,
+                                        fontWeight: FontWeight.bold,
+                                        letterSpacing: 1.2,
+                                      ),
                                     ),
-                                  ),
-                                  Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: <Widget>[
-                                      Flexible(
-                                        child: Text(
-                                          DateFormat('MMMM')
-                                              .format(_visibleMonth),
-                                          style: theme.textTheme.titleLarge
-                                              ?.copyWith(
-                                            fontWeight: FontWeight.bold,
+                                    Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: <Widget>[
+                                        Flexible(
+                                          child: Text(
+                                            DateFormat('MMMM')
+                                                .format(_visibleMonth),
+                                            style: theme.textTheme.titleLarge
+                                                ?.copyWith(
+                                              fontWeight: FontWeight.bold,
+                                            ),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
                                           ),
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
                                         ),
-                                      ),
-                                      const SizedBox(width: 2),
-                                      Icon(
-                                        Icons.arrow_drop_down,
-                                        size: 20,
-                                        color:
-                                            theme.colorScheme.onSurfaceVariant,
-                                      ),
-                                    ],
-                                  ),
-                                ],
+                                        const SizedBox(width: 2),
+                                        Icon(
+                                          Icons.arrow_drop_down,
+                                          size: 20,
+                                          color:
+                                              theme.colorScheme.onSurfaceVariant,
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                        const SizedBox(width: Insets.xs),
-                        TextButton.icon(
-                          onPressed: _goToToday,
-                          style: TextButton.styleFrom(
+                          const SizedBox(width: Insets.xs),
+                          TextButton.icon(
+                            onPressed: _goToToday,
+                            style: TextButton.styleFrom(
+                              visualDensity: VisualDensity.compact,
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: Insets.sm),
+                            ),
+                            icon: const Icon(Icons.today, size: 16),
+                            label: const Text('Today'),
+                          ),
+                          IconButton(
+                            icon: const Icon(Icons.chevron_left),
+                            onPressed: _prevMonth,
                             visualDensity: VisualDensity.compact,
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: Insets.sm),
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(),
                           ),
-                          icon: const Icon(Icons.today, size: 16),
-                          label: const Text('Today'),
-                        ),
-                        IconButton(
-                          icon: const Icon(Icons.chevron_left),
-                          onPressed: _prevMonth,
-                          visualDensity: VisualDensity.compact,
-                          padding: EdgeInsets.zero,
-                          constraints: const BoxConstraints(),
-                        ),
-                        const SizedBox(width: Insets.xs),
-                        IconButton(
-                          icon: const Icon(Icons.chevron_right),
-                          onPressed: _nextMonth,
-                          visualDensity: VisualDensity.compact,
-                          padding: EdgeInsets.zero,
-                          constraints: const BoxConstraints(),
-                        ),
-                      ],
+                          const SizedBox(width: Insets.xs),
+                          IconButton(
+                            icon: const Icon(Icons.chevron_right),
+                            onPressed: _nextMonth,
+                            visualDensity: VisualDensity.compact,
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(),
+                          ),
+                        ],
+                      ),
                     ),
-                    const SizedBox(height: Insets.md),
-                    if (eventDates.isEmpty)
-                      Center(
-                        child: Padding(
-                          padding:
-                              const EdgeInsets.symmetric(vertical: Insets.xxl),
-                          child: Column(
-                            children: <Widget>[
-                              Icon(
-                                Icons.calendar_today_outlined,
-                                size: 48,
-                                color: theme.colorScheme.outline
-                                    .withValues(alpha: 0.5),
-                              ),
-                              const SizedBox(height: Insets.md),
-                              Text(
-                                'No releases scheduled this month',
-                                style: theme.textTheme.titleMedium?.copyWith(
-                                  color: theme.colorScheme.outline,
-                                ),
-                              ),
-                            ],
+                    Expanded(
+                      // The anchor day is the centre: days before it grow
+                      // upwards above it. Both lists build lazily, since
+                      // every row loads a poster.
+                      child: CustomScrollView(
+                        controller: _listScroll,
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        center: _laterKey,
+                        slivers: <Widget>[
+                          SliverPadding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: Insets.lg,
+                            ),
+                            sliver: SliverList.list(
+                              children: earlier.reversed.toList(),
+                            ),
                           ),
-                        ),
-                      )
-                    else
-                      for (final DateTime date in eventDates) ...[
-                        Padding(
-                          padding: const EdgeInsets.only(
-                            top: Insets.md,
-                            bottom: Insets.xs,
+                          SliverPadding(
+                            key: _laterKey,
+                            padding: const EdgeInsets.fromLTRB(
+                              Insets.lg,
+                              0,
+                              Insets.lg,
+                              Insets.lg,
+                            ),
+                            sliver: eventDates.isEmpty
+                                ? SliverToBoxAdapter(
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: Insets.xxl,
+                                      ),
+                                      child: Column(
+                                        children: <Widget>[
+                                          Icon(
+                                            Icons.calendar_today_outlined,
+                                            size: 48,
+                                            color: theme.colorScheme.outline
+                                                .withValues(alpha: 0.5),
+                                          ),
+                                          const SizedBox(height: Insets.md),
+                                          Text(
+                                            'No releases scheduled this month',
+                                            style: theme.textTheme.titleMedium
+                                                ?.copyWith(
+                                              color: theme.colorScheme.outline,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  )
+                                : SliverList.list(children: later),
                           ),
-                          child: _DateHeader(date: date),
-                        ),
-                        for (final CalendarEvent event
-                            in entriesMap[date]!
-                              ..sort((a, b) => a.date.compareTo(b.date)))
-                          _EventTile(event: event),
-                      ],
+                        ],
+                      ),
+                    ),
                   ],
                 ),
               );
@@ -950,7 +1043,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                                   mainAxisAlignment: MainAxisAlignment.center,
                                   children: <Widget>[
                                     if (hasDownloaded)
-                                      const _Dot(color: Colors.green),
+                                      _Dot(color: theme.colorScheme.tertiary),
                                     if (hasUpcoming)
                                       _Dot(color: theme.colorScheme.primary),
                                     if (hasMissing)
@@ -996,8 +1089,9 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                       ),
                     )
                   else
-                    for (final CalendarEvent event in selectedDayEntries)
-                      _EventTile(event: event),
+                    for (final CalendarGroup group
+                        in groupCalendarEvents(selectedDayEntries))
+                      _EventTile(key: ValueKey<Object>(group.id), group: group),
                 ],
               );
             }
@@ -1068,7 +1162,7 @@ class _DateHeader extends StatelessWidget {
   }
 
   String _formatDate(DateTime date) {
-    final DateTime now = DateTime.now();
+    final DateTime now = clock.now();
     final DateTime today = DateTime(now.year, now.month, now.day);
     final DateTime tomorrow = today.add(const Duration(days: 1));
     final DateTime yesterday = today.subtract(const Duration(days: 1));
@@ -1086,13 +1180,25 @@ class _DateHeader extends StatelessWidget {
   }
 }
 
-class _EventTile extends ConsumerWidget {
-  const _EventTile({required this.event});
-  final CalendarEvent event;
+/// One calendar row: a release, or a series' episodes on one day. For a
+/// group, "+N more" opens the other episodes under the card; the rest of the
+/// card opens the series as before.
+class _EventTile extends ConsumerStatefulWidget {
+  const _EventTile({required this.group, super.key});
+  final CalendarGroup group;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_EventTile> createState() => _EventTileState();
+}
+
+class _EventTileState extends ConsumerState<_EventTile> {
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
+    final CalendarGroup group = widget.group;
+    final CalendarEvent event = group.first;
     final Instance instance = event.instance;
 
     Widget? posterWidget;
@@ -1100,7 +1206,7 @@ class _EventTile extends ConsumerWidget {
     VoidCallback? onTap;
 
     if (event is RadarrCalendarEvent) {
-      final RadarrMovie movie = (event as RadarrCalendarEvent).movie;
+      final RadarrMovie movie = event.movie;
       final RadarrApi? api = ref.watch(radarrApiProvider(instance)).value;
       final RadarrImage? poster = movie.images
           .firstWhereOrNull((RadarrImage i) => i.coverType == 'poster');
@@ -1131,7 +1237,7 @@ class _EventTile extends ConsumerWidget {
 
       posterWidget = _Poster(imageUrl: imageUrl, icon: Icons.movie_outlined);
     } else if (event is SonarrCalendarEvent) {
-      final SonarrEpisode episode = (event as SonarrCalendarEvent).episode;
+      final SonarrEpisode episode = event.episode;
       final SonarrApi? api = ref.watch(sonarrApiProvider(instance)).value;
       final SonarrImage? poster = episode.series?.images
           .firstWhereOrNull((SonarrImage i) => i.coverType == 'poster');
@@ -1152,7 +1258,7 @@ class _EventTile extends ConsumerWidget {
 
       posterWidget = _Poster(imageUrl: imageUrl, icon: Icons.tv_outlined);
     } else if (event is LidarrCalendarEvent) {
-      final AlbumResource album = (event as LidarrCalendarEvent).album;
+      final AlbumResource album = event.album;
       final String? imageUrl =
           LidarrArtwork.albumCoverUrl(instance, album.images) ??
               LidarrArtwork.artistPosterUrl(instance, album.artist?.images);
@@ -1176,27 +1282,28 @@ class _EventTile extends ConsumerWidget {
       posterWidget = _Poster(imageUrl: imageUrl, icon: Icons.album_outlined);
     }
 
-    final bool isFuture = event.date.isAfter(DateTime.now());
-    final (String label, Color bg, Color fg, Color accentColor) = event.hasFile
-        ? (
-            'Downloaded',
-            theme.colorScheme.primaryContainer,
-            theme.colorScheme.onPrimaryContainer,
-            Colors.green,
-          )
-        : isFuture
-            ? (
-                'Upcoming',
-                theme.colorScheme.secondaryContainer,
-                theme.colorScheme.onSecondaryContainer,
-                theme.colorScheme.primary,
-              )
-            : (
-                'Missing',
-                theme.colorScheme.errorContainer,
-                theme.colorScheme.onErrorContainer,
-                theme.colorScheme.error,
-              );
+    final DateTime now = clock.now();
+    final (String label, Color bg, Color fg, Color accentColor) =
+        switch (group.status(now)) {
+      CalendarStatus.downloaded => (
+          'Downloaded',
+          theme.colorScheme.primaryContainer,
+          theme.colorScheme.onPrimaryContainer,
+          theme.colorScheme.tertiary,
+        ),
+      CalendarStatus.upcoming => (
+          'Upcoming',
+          theme.colorScheme.secondaryContainer,
+          theme.colorScheme.onSecondaryContainer,
+          theme.colorScheme.primary,
+        ),
+      CalendarStatus.missing => (
+          'Missing',
+          theme.colorScheme.errorContainer,
+          theme.colorScheme.onErrorContainer,
+          theme.colorScheme.error,
+        ),
+    };
 
     return Card(
       margin: const EdgeInsets.only(bottom: Insets.sm),
@@ -1220,7 +1327,10 @@ class _EventTile extends ConsumerWidget {
             ),
           ),
           padding: const EdgeInsets.all(Insets.md),
-          child: Row(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+          Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
               ClipRRect(
@@ -1278,6 +1388,12 @@ class _EventTile extends ConsumerWidget {
                             color: theme.colorScheme.outline,
                           ),
                         ),
+                        if (group.more > 0)
+                          _MoreChip(
+                            count: group.more,
+                            open: _open,
+                            onTap: () => setState(() => _open = !_open),
+                          ),
                       ],
                     ),
                     const SizedBox(height: 8),
@@ -1290,14 +1406,14 @@ class _EventTile extends ConsumerWidget {
                         ),
                         const SizedBox(width: 4),
                         Text(
-                          DateFormat.jm().format(event.date.toLocal()),
+                          DateFormat.jm().format(group.date.toLocal()),
                           style: theme.textTheme.labelMedium?.copyWith(
                             color: theme.colorScheme.outline,
                           ),
                         ),
                         const SizedBox(width: Insets.md),
                         Icon(
-                          event.monitored
+                          group.monitored
                               ? Icons.bookmark
                               : Icons.bookmark_border,
                           size: 14,
@@ -1305,7 +1421,7 @@ class _EventTile extends ConsumerWidget {
                         ),
                         const SizedBox(width: 4),
                         Text(
-                          event.monitored ? 'Monitored' : 'Unmonitored',
+                          group.monitored ? 'Monitored' : 'Unmonitored',
                           style: theme.textTheme.labelMedium?.copyWith(
                             color: theme.colorScheme.outline,
                           ),
@@ -1336,7 +1452,137 @@ class _EventTile extends ConsumerWidget {
               ),
             ],
           ),
+              if (_open)
+                for (final CalendarEvent other in group.events.skip(1))
+                  _GroupedEpisode(
+                    event: other,
+                    shownTime: group.date,
+                    now: now,
+                  ),
+            ],
+          ),
         ),
+      ),
+    );
+  }
+}
+
+/// "+N more" on a grouped card, with a chevron saying it opens in place.
+class _MoreChip extends StatelessWidget {
+  const _MoreChip({
+    required this.count,
+    required this.open,
+    required this.onTap,
+  });
+
+  final int count;
+  final bool open;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    return Semantics(
+      button: true,
+      expanded: open,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(6),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(8, 2, 4, 2),
+          decoration: BoxDecoration(
+            color: theme.colorScheme.secondaryContainer,
+            borderRadius: BorderRadius.circular(6),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Text(
+                '+$count more',
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: theme.colorScheme.onSecondaryContainer,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              Icon(
+                open ? Icons.expand_less : Icons.expand_more,
+                size: 16,
+                color: theme.colorScheme.onSecondaryContainer,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One of a group's other episodes, under its opened card: a status dot, the
+/// episode code and title, and the time when it differs from the card's.
+class _GroupedEpisode extends StatelessWidget {
+  const _GroupedEpisode({
+    required this.event,
+    required this.shownTime,
+    required this.now,
+  });
+
+  final CalendarEvent event;
+  final DateTime shownTime;
+  final DateTime now;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final ColorScheme cs = theme.colorScheme;
+    final SonarrEpisode? episode =
+        event is SonarrCalendarEvent ? (event as SonarrCalendarEvent).episode : null;
+    final String code = episode == null
+        ? ''
+        : 'S${episode.seasonNumber.toString().padLeft(2, '0')}'
+            'E${episode.episodeNumber.toString().padLeft(2, '0')}';
+    final String title = episode?.title ?? event.title;
+    final Color dot = switch (calendarStatusOf(event, now)) {
+      CalendarStatus.downloaded => cs.tertiary,
+      CalendarStatus.upcoming => cs.primary,
+      CalendarStatus.missing => cs.error,
+    };
+    final bool sameTime = event.date.toLocal().hour == shownTime.toLocal().hour &&
+        event.date.toLocal().minute == shownTime.toLocal().minute;
+    return Padding(
+      padding: const EdgeInsets.only(top: Insets.sm),
+      child: Row(
+        children: <Widget>[
+          const SizedBox(width: 52 + Insets.md - 14),
+          Container(
+            width: 8,
+            height: 8,
+            decoration: BoxDecoration(color: dot, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 6),
+          Text(
+            code,
+            style: theme.textTheme.labelMedium?.copyWith(
+              fontWeight: FontWeight.bold,
+              color: cs.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(width: Insets.sm),
+          Expanded(
+            child: Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.bodySmall,
+            ),
+          ),
+          if (!sameTime) ...<Widget>[
+            const SizedBox(width: Insets.sm),
+            Text(
+              DateFormat.jm().format(event.date.toLocal()),
+              style: theme.textTheme.labelSmall?.copyWith(color: cs.outline),
+            ),
+          ],
+        ],
       ),
     );
   }

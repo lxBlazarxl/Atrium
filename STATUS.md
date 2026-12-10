@@ -1,6 +1,6 @@
 # Atrium - Status
 
-> Snapshot of what genuinely works and what is left, as of 2026-11-02.
+> Snapshot of what genuinely works and what is left, as of 2026-12-10.
 > Atrium is published on F-Droid and on the GitHub releases page. It is
 > still in early development and every module is work in progress; nothing
 > here is a release promise.
@@ -29,17 +29,39 @@ Atrium is a **controller** app. Video playback was removed by design
   NZBGet groups, Sonarr/Radarr queues). Per-instance resilience: an unreachable server
   degrades to a chip, never blocks the feed
 - **Calendar tab**: month grid aggregating upcoming Sonarr + Radarr
-  airings/releases with status dots, or a list; the view picked is kept
-  across launches (Bhavyashah94, PR #205, #203)
+  airings/releases with status dots (downloaded in the theme's tertiary
+  colour since PR #213, upcoming in primary, missing in error), or a list;
+  the view picked is kept
+  across launches (Bhavyashah94, PR #205, #203). The list opens at today,
+  or at the next day with releases (the latest one when the whole month is
+  past), and builds only the rows near the screen (PR #254, #203). Episodes
+  of one show on one day share a row in the calendar and the Upcoming
+  releases widget, showing the first episode and "+N more", which opens the
+  rest under the card in the calendar (PR #267, #203)
 - **Dashboard widgets**, reorderable from Customize dashboard: Active
   downloads, Now streaming, Upcoming releases, Recently added, Recently
   downloaded, Requests (Seerr and Ombi), Glances, Dashdot, Speedtest
-  results, MySpeed, Gluetun VPN, AdGuard Home, Cleanuparr and Wake on LAN
+  results, MySpeed, Gluetun VPN, AdGuard Home, Technitium DNS, Cleanuparr,
+  Gotify and Wake on LAN
 - **Settings**: theme, biometric lock, profile import/export (SAF,
   live-verified), **Wake-on-LAN devices** (profile-stored, magic packets
   over pure Dart UDP), **custom HTTP headers** (global + per-instance,
   for reverse-proxy auth, kept intact when an instance's own form is
   saved), all carried by profile export/import
+- **Shares and links**: a magnet or `.torrent` shared to Atrium goes to a
+  torrent client; a movie or show shared from another app (an IMDb, TMDB,
+  Letterboxd or Trakt link, Showly's text, or a bare title) is looked up on
+  the user's Radarr or Sonarr and opens its screen or the add sheet (#226,
+  PR #236). `atrium://` links open a service, a movie or a series by library
+  ID, TMDB, TVDB or IMDb, with `instance=` to pick one (#241, PR #242). A link
+  only navigates; adding still takes a tap. Both run through one queue under
+  the biometric lock. A Letterboxd share is the one request to a site the
+  user did not set up (its `boxd.it` short link is opened to learn the film)
+- **Launcher shortcuts** (PR #271, #260): a long-press on Atrium's icon
+  lists the first four services of the active profile in sidebar order, or
+  the ones ticked in Settings > Sidebar > Launcher shortcuts (kept per
+  profile); each opens its service through an `atrium://` link and follows
+  profile switches, renames, reorders and deletes
 - Material 3 Expressive look app-wide: tonal cards, pills,
   poster-palette theming, backdrop session cards, M3 pull-to-refresh
 
@@ -48,13 +70,19 @@ Atrium is a **controller** app. Video playback was removed by design
 - Core foundation: profiles, multi-instance, dual-URL routing, secure
   key storage, import/export, per-service health dots, theming; an
   instance that allows a self-signed certificate has it accepted for its
-  artwork too, not only its API (per host, 2026-10-19, #189)
+  artwork too, not only its API (per host, 2026-10-19, #189); the
+  instance form needs one valid URL and rejects a malformed one in either
+  field (PR #213); artwork from Radarr, Sonarr, Lidarr, Plex, Jellyfin and
+  Emby carries the instance's key or session token as a header, never in
+  the URL, and only to the instance the image belongs to (PR #262, reported
+  privately through #258)
 - **qBittorrent**: cookie login (qBit 5.x 204 fix), realtime polling of
   only what changed (per-instance interval, default 5s), add
   magnet/file (with skip hash check), categories, tag and tracker
   filters, pause/resume/delete/recheck, queue moves and reordering
   (top/up/down/bottom) with sort by queue position, torrent detail
-  (overview/files/trackers), per-file priority, and a settings screen
+  (overview/files/trackers), tracker editing (add, edit and remove by
+  tier, as text like the web UI, or one at a time), per-file priority, and a settings screen
   mirroring the web UI across nine tabs. The four settings that would cut
   Atrium off from the server - web UI address and port, CSRF and
   clickjacking protection - confirm before applying, because once the
@@ -66,7 +94,13 @@ Atrium is a **controller** app. Video playback was removed by design
   server says which: in the list from qBittorrent 5.0, on a torrent's own
   screen from 4.5.1, and nowhere while a magnet has no metadata. Settings >
   System shows the external IPv4 and IPv6 address qBittorrent reports, from
-  5.0 (PR #210, #204)
+  5.0 (PR #210, #204). Session totals (what a torrent moved since
+  qBittorrent started) sit beside the all-time ones on its screen, and on
+  the cards while sorted by session upload or download (PR #256, #250); the
+  card's bottom row wraps rather than overflowing on narrow phones and large
+  text (PR #257). A torrent's category is changed from its Overview tab,
+  in the same picker as the list's hold menu and multi-select, which ticks
+  the current one (PR #263, #259)
 - **Sonarr** (the canonical *arr module): poster/banner grid with
   client-side sort & filter (status, network, airing, added, size on
   disk) and per-series disk sizes, the custom filters saved on the
@@ -74,13 +108,15 @@ Atrium is a **controller** app. Video playback was removed by design
   page judges them (contributed by Bhavyashah94 in PR #179), series
   detail (fanart backdrop, season monitor/search), search-and-add (the
   list's search query carries over to the Add screen, contributed by
-  Bhavyashah94 in PR #160),
+  Bhavyashah94 in PR #160; the add sheet starts from the last choices made
+  on that instance, tags excepted, #234),
   queue/wanted/history/blocklist/system tabs, and a full Settings editor
   (17 panels) - settings writes live-verified
 - **Radarr**: same depth as Sonarr, movie flavored, plus collection
   monitoring when adding a movie and from its detail screen (contributed by
   Bhavyashah94 in PR #173); the custom filters saved on the server for its
-  movie list sit beside the built-in ones, as in Sonarr (PR #179)
+  movie list sit beside the built-in ones, as in Sonarr (PR #179); its add
+  sheet remembers the last choices per instance too (#234)
 - **Lidarr** (added in 1.5.0, out of beta since 2026-10-01): artists and
   discography with grid and
   list views and bulk actions, artist detail with release-type filters,
@@ -89,11 +125,20 @@ Atrium is a **controller** app. Video playback was removed by design
   (missing and cutoff unmet), queue/history/blocklist, the full settings
   tree (profiles, download clients, indexers, import lists, notifications,
   metadata, media management, quality definitions), system diagnostics and
-  an in-app log viewer with level filtering and search. Album releases also
-  appear in the shared calendar
+  an in-app log viewer with level filtering and search, whose download saves
+  the file through the API rather than opening the browser on a keyed URL
+  (PR #262). Album releases also
+  appear in the shared calendar. The add sheet remembers the last choices
+  per instance; until the first add, the root folder's own defaults apply
+  (#234). Artwork loads through `api/v1/mediacover`
+  from the address the app connected to, so it works under a URL Base and
+  behind a sign-in portal that only lets `/api` through (#222)
 - **Prowlarr**: indexers (add/edit/test from schema), manual search
   across indexers with grab-to-client, history, full settings menu,
-  system
+  system. Search takes a filter sheet: indexers (single ones, or all torrent
+  or all Usenet), categories with their subcategories (PR #252, #248), and a
+  search type (TV, Movie, Audio, Book) whose parameters come as chips that
+  insert `{ImdbId:}`-style tokens (PR #253, #249)
 - **Bazarr**: series/movies with per-episode subtitle status, manual
   provider search/download/delete, wanted, history, blacklist, system
 - **Seerr** (Jellyseerr / Overseerr): discover (trending/upcoming/genres),
@@ -104,7 +149,27 @@ Atrium is a **controller** app. Video playback was removed by design
   with thousands of requests finishes loading (fixed 2026-10-12, #185).
   The requests list is filtered by status (pending, approved, completed,
   declined, failed) on the phone, as Seerr's own filters split them, and
-  the chip picked stays across tab switches (#196)
+  the chip picked stays across tab switches (#196). Besides the API key,
+  which acts as Seerr's owner, an instance can sign in as one person with a
+  local Seerr account (email and password) or a Jellyfin or Emby account
+  (#224). The session is kept in a cookie and signed in again when it runs
+  out; a refused call first asks `auth/me` whether the session still
+  stands, so a permission refusal is not mistaken for an expired session.
+  The screens follow the user's Seerr permissions: approve, decline and
+  retry need Manage Requests, a requester may delete their own pending
+  request, the server, profile and folder pickers need Advanced Requests,
+  the 4K switch needs a 4K permission, the Issues tab needs an issue
+  permission, and commenting on or resolving an issue needs Manage Issues
+  or being its reporter. Test connection asks `auth/me` for both kinds,
+  since Seerr's status endpoint answers without a key. Live-tested
+  2026-11-05 against Seerr 3.5.1 with Jellyfin in local Docker. Watchlist
+  titles open by their TMDB id (`tmdbId`, falling back to `id`, since a
+  non-Plex user's rows carry Seerr's own row number in `id`) and are filled
+  from `/movie` or `/tv` for their posters (PR #268, #266). Posters come
+  through Seerr's image proxy when Image Caching is on and straight from
+  TMDB when it is off, as Seerr's own web UI does; the setting is read
+  without signing in, with a 3-second limit, and read again after a failed
+  read (PR #293, #189)
 - **Ombi** (added 2026-09-19, out of beta since 2026-10-05, live-verified
   against 4.53, restyled 2026-10-02): its own screen with a bottom bar for Requests and Discover
   and search in the app bar. Requests for movies, TV and, where Lidarr is
@@ -135,7 +200,9 @@ Atrium is a **controller** app. Video playback was removed by design
   that already carry a thumb path and kept in a bounded Hive box, so the poster
   grid does not fan out a request per tile. Acknowledging or dismissing a
   violation is device-local and says so: those write routes need session auth
-  and are closed to public API keys
+  and are closed to public API keys. Today's stats and the 7-day activity
+  use the phone's timezone, and the chart has one bar per local day
+  (PR #274, #272, #273)
 - **Jellyfin / Emby**: auth (incl. passwordless accounts), library
   browse, item detail (backdrop, palette accents, cast, series/episode
   info), season/episode screens, music, in-server search, resume rows,
@@ -167,7 +234,13 @@ Atrium is a **controller** app. Video playback was removed by design
   search in the shape of Emby's; quick library scan; artwork and web UI
   links respect a reverse-proxy sub-path
 - **Glances**: per-instance polling, CPU/memory gauges, swap + per-core
-  bars, network with interface pinning, disks, uptime
+  bars, network with interface pinning, disks, uptime. Works with Glances 5
+  (`/api/5`) and Glances 4 (`/api/4`): the version is detected on the first
+  poll and again after a 404, so an upgraded server is picked up (PR #294,
+  #292, live-verified against 5.0.0 and 4.3.3). An optional username and
+  password are sent as Basic auth, for a Glances with a password set
+  (PR #291, #284). The dashboard card shows CPU, memory, GPU, network and
+  storage as tiles with graphs of the last 30 polls (PR #283, #280)
 - **Beszel**: systems list, live metrics, and a per-system detail screen
 - **dashdot**: live CPU, memory, disk, and GPU usage with a system-info tab,
   and a dashboard widget with a circular monitor and live vitals
@@ -254,13 +327,22 @@ Atrium is a **controller** app. Video playback was removed by design
   reorder / per-item pause / priority / category, whole-queue pause and a
   speed-limit control, add NZB by URL or file, history with retry on
   failures, dashboard widget and Activity feed integration
-- **Deluge** (live-verified against 2.2.0): JSON-RPC client over a session
-  cookie, torrent list with per-item pause / resume / remove (optionally with
-  data), force recheck, reannounce and queue moves, state and tracker filter
-  chips read from the daemon's own filter tree, nine sort fields, whole-session
-  pause and global bandwidth caps, add by magnet / .torrent URL / file, a
-  detail screen with files, trackers and peers, plus dashboard widget and
-  Activity feed integration
+- **Deluge** (live-verified against 2.2.0; redesigned by lxBlazarxl in PR #219,
+  #201, to the qBittorrent and Transmission layout): JSON-RPC client over a
+  session cookie. Download, upload and free-space tiles with whole-session
+  pause and global bandwidth caps under them, and an add button for magnet /
+  .torrent URL / file. State filters from the daemon's own filter tree sit in
+  a right-hand drawer, with a Filtered strip and a dot on the filter button
+  while one is on; Active matches a moving payload rate, as Deluge counts it.
+  Label chips (with the Label plugin) and nine sort fields stay on the list.
+  Torrent cards show state, progress, speeds, ratio and ETA, counting speeds
+  and ETA only while they are live (Deluge's rates fade for a while after a
+  torrent stops); a long press offers pause / resume, force recheck,
+  reannounce, queue moves and remove (optionally with data). A panel-based
+  detail screen with Transfer and Details sections (a seeding torrent shows
+  its seed-stop ETA), files, trackers and peers with country flags, and an
+  app-bar menu for every action, plus dashboard widget and Activity feed
+  integration
 - **Transmission** (live-verified against 4.1.3, RPC 19; out of beta since
   2026-09-20, when it was brought to parity with Transmission's own web UI):
   RPC client that rides the shared Dio and handles the CSRF-token handshake
@@ -279,7 +361,8 @@ Atrium is a **controller** app. Video playback was removed by design
   preferences (each change written on its own, then read back) with the
   session and all-time statistics, a per-protocol port test and blocklist
   update; add by magnet / .torrent URL / file with the daemon's folder
-  prefilled and its free space shown; dashboard widget and Activity feed
+  prefilled and its free space shown (closing the sheet mid-add leaves the
+  screen alone and still reports the result); dashboard widget and Activity feed
   integration. Every action and every setting was exercised against the live
   daemon. Restyled to the expressive look on 2026-09-20, and the screen owns
   its scaffold so back unwinds a selection, then the tab, then the drawer,
@@ -302,7 +385,22 @@ Atrium is a **controller** app. Video playback was removed by design
   asked to load an http(s) `.torrent` by URL, over both http and https, so the
   app downloads the file itself and sends the bytes, which does work. That
   fetch deliberately uses a bare Dio rather than the instance one, so an
-  instance's credentials are never sent to whatever host a pasted link names
+  instance's credentials are never sent to whatever host a pasted link names.
+  Test connection looks beneath the given address for ruTorrent's httprpc
+  plugin and `RPC2`, and offers "Use this address" when rTorrent answers
+  there; httprpc requests go to the address itself, without the trailing
+  slash nginx answers with a 404 (PR #246, #247). Rebuilt across PRs #285,
+  #287, #288, #289 and #290 (#278): a list with search, sort, a status menu
+  with counts, label chips (ruTorrent's `d.custom1`), live rate tiles that
+  set limits, and rows with an expressive progress bar; long-press selection
+  with Start / Stop / Recheck / Label / Remove for the whole selection in one
+  `system.multicall`; a torrent screen with Info, Files (folder tree with
+  per-folder priority), Peers and Trackers tabs, labels and set location;
+  adding with a label and a folder picked from those in use; trackers
+  switched on and off and added (rTorrent cannot remove one); a Settings tab
+  for the runtime speed, peer, network and disk settings (which last until
+  rTorrent restarts, and the screen says so); and an Activity tab of errors,
+  then finished and added torrents
 
 - **aria2** (beta; contributed by Bhavyashah94 in PR #202, #167; added 2026-10-21, modernized 2026-10-22, live-verified against 1.37.0): the
   client that speaks its own protocol rather than a REST API - JSON-RPC over
@@ -370,7 +468,10 @@ Atrium is a **controller** app. Video playback was removed by design
   connection test reads a login page in front of slskd as reachable but not
   passing. Locked files are left out of folder and album downloads, an
   offline peer's shares say so rather than look empty, and chats open on the
-  newest message.
+  newest message. Pull to refresh on Transfers and Search drops in below the
+  pinned search bar (PR #218, #217), the daemon card trims the `.0` slskd's
+  Docker builds add to the version, and the Logs tab says the API key needs
+  the Administrator role when slskd refuses the logs with a 403.
   - **Transfers tab**: Active, Queued, Completed, and Failed transfer queues with real-time speed,
     progress indicators, grouped (by peer) and flat views, inline actions (cancel, retry, remove,
     prioritize), filter bottom sheet, and comprehensive analytics sheet (transfer telemetry,
@@ -386,6 +487,41 @@ Atrium is a **controller** app. Video playback was removed by design
     with severity filters and search.
   - **Dashboard widget**: Integrated into `DashboardWidgetKind.downloads` for cross-service queue tracking.
   - Strictly dynamic Material 3 theming with `AtriumBottomNav` system insets support and `ExpressiveProgressIndicator`.
+
+- **Technitium DNS** (beta; added 2026-11-22): network-wide DNS server and ad blocker (`service_technitium`).
+  Default port 5380, role: `ServiceRole.analytics`, API token authentication via Bearer token
+  (`Authorization: Bearer <token>` or `token=<token>`).
+  - **Overview tab**: Protection status card with timed pauses (30 seconds, 1 minute, 10 minutes,
+    1 hour, or until turned back on) and resume controls, queries & blocked metric tiles,
+    dual-series sparkline charts for total and blocked traffic, selectable time ranges (Last hour,
+    Last 24 hours, Last 7 days, Last 30 days, Last year), and top clients / top domains / top blocked
+    leaderboards with full top-1000 drill-down screens (`/api/dashboard/stats/getTop`).
+  - **Query Log tab**: DNS queries that scroll, reading older pages as the end comes into view
+    (`/api/logs/query`; needs Technitium's Query Logs app installed), response type filter chips
+    (All, Blocked, Cached, Recursive, Authoritative), search by exact domain, `*.domain` or client
+    IP, query detail bottom sheet with record details, client IP, protocol, round trip time, and
+    1-tap Block / Allow domain actions.
+  - **Filtering tab**: Sectioned Material 3 hub with master DNS blocking toggle, Blocked Zones
+    (add, delete, import, flush, force update block lists), Allowed Zones (add, delete, import,
+    flush), Block List URLs & update interval management, and Blocking Mode & Bypass list editor.
+  - **Zones tab**: Authoritative & forwarder DNS zones list that scrolls, with search, enable/disable/resync/delete,
+    zone creation (Primary, Secondary, Stub, Forwarder, Catalog), DNSSEC sign/unsign, and full
+    DNS record CRUD (`/api/zones/*`, `/api/zones/records/*`).
+  - **Settings tab**: Sectioned Material 3 hub pushing sub-screens for DNS & Forwarders
+    (UDP/TCP/DoT/DoH/DoQ, recursion, DNSSEC, QNAME minimization), DNS Cache (TTL settings,
+    cache browser, zone delete, flush), DHCP Server (scopes & leases), DNS Client
+    (`/api/dnsClient/resolve`), DNS Apps & App Store, Server Logs, and Server & Admin
+    (update check, cluster state & resync, active sessions, clear stats).
+  - **Dashboard widget**: Compact `DashboardTechnitiumWidget` displaying protection state,
+    countdown timer when paused, queries count, blocked percentage share ring, and traffic sparkline chart.
+  - Full parity with AdGuard Home workflow and dynamic Material 3 theming.
+
+- **Gotify** (beta; contributed by abhinav12k in PR #239, #238): a
+  notification server's messages with a client token, filtered by
+  application, with refresh, older messages loaded on demand, delete one or
+  clear a feed after a confirmation, and a dashboard widget with the message
+  total, high-priority count and the latest message, for one or several
+  instances
 
 - **iOS**: the target exists and CI builds it unsigned on macOS on every
   change, so it cannot rot unnoticed. Deep links already no-op off Android and

@@ -5,6 +5,7 @@ import 'package:dio/dio.dart';
 
 import 'auth_interceptor.dart';
 import 'dio_factory.dart';
+import 'self_path.dart';
 
 /// How a service's health endpoint should be interpreted.
 enum _HealthMode {
@@ -35,7 +36,7 @@ enum _HealthMode {
 /// service packages.
 ({String path, _HealthMode mode}) _config(ServiceKind kind) {
   switch (kind) {
-    // *arr family + Seerr: authed REST status endpoints.
+    // *arr family: authed REST status endpoints.
     case ServiceKind.sonarr:
     case ServiceKind.radarr:
       return (path: 'api/v3/system/status', mode: _HealthMode.authed);
@@ -45,7 +46,10 @@ enum _HealthMode {
     case ServiceKind.bazarr:
       return (path: 'api/system/status', mode: _HealthMode.authed);
     case ServiceKind.seerr:
-      return (path: 'api/v1/status', mode: _HealthMode.authed);
+      // `status` answers anyone, so it proves no key. `auth/me` refuses a
+      // wrong one. A signed-in instance is probed at `status` instead; see
+      // [_probePath].
+      return (path: 'api/v1/auth/me', mode: _HealthMode.authed);
     case ServiceKind.ombi:
       // Status, about and the request count answer anyone, so none of them
       // can prove a key works. The smallest protected read is one movie
@@ -83,7 +87,9 @@ enum _HealthMode {
     case ServiceKind.qbittorrent:
       return (path: 'api/v2/app/version', mode: _HealthMode.reachable);
     case ServiceKind.glances:
-      return (path: 'api/4/core', mode: _HealthMode.authed);
+      // Glances 5 serves only /api/5 and Glances 4 only /api/4; a 404 here
+      // is retried on [_glances4Path] in [HealthProbe.check].
+      return (path: 'api/5/core', mode: _HealthMode.authed);
     case ServiceKind.beszel:
       return (path: 'api/health', mode: _HealthMode.publicEndpoint);
     case ServiceKind.dashdot:
@@ -138,8 +144,26 @@ enum _HealthMode {
       return (path: 'jsonrpc', mode: _HealthMode.authed);
     case ServiceKind.slskd:
       return (path: 'api/v0/application', mode: _HealthMode.authed);
+    case ServiceKind.gotify:
+      // `health` and `version` answer anyone; `current/user` refuses a wrong
+      // token, and an application token too, which cannot read messages.
+      return (path: 'current/user', mode: _HealthMode.authed);
+    case ServiceKind.technitium:
+      return (path: 'api/status', mode: _HealthMode.publicEndpoint);
   }
 }
+
+/// The path to probe [instance] at, where its auth changes it.
+///
+/// A Seerr signed in as a user has no key to send, only a session, and the
+/// probe must not sign in: it runs on every dashboard refresh, and with a
+/// wrong password each sign-in reaches Jellyfin or Emby, which lock an
+/// account after a few. So the probe asks the public `status` and proves only
+/// that Seerr is up; the Seerr screens report a refused sign-in.
+String _probePath(Instance instance, String path) =>
+    instance.kind == ServiceKind.seerr && instance.auth is! InstanceAuthApiKey
+        ? 'api/v1/status'
+        : path;
 
 /// The request body to POST for [instance], or null to probe with a plain GET.
 ///
@@ -229,9 +253,16 @@ class HealthProbe {
             body == null ? null : _probeContentType(instance.kind),
         responseType: body == null ? null : ResponseType.plain,
       );
-      final Response<dynamic> resp = body == null
-          ? await dio.get<dynamic>(cfg.path, options: options)
-          : await dio.post<dynamic>(cfg.path, data: body, options: options);
+      final String probePath = _probePath(instance, cfg.path);
+      // An empty path means the address itself; see [selfPath].
+      final String path =
+          probePath.isEmpty ? selfPath(dio.options.baseUrl) : probePath;
+      Response<dynamic> resp = body == null
+          ? await dio.get<dynamic>(path, options: options)
+          : await dio.post<dynamic>(path, data: body, options: options);
+      if (instance.kind == ServiceKind.glances && resp.statusCode == 404) {
+        resp = await dio.get<dynamic>(_glances4Path, options: options);
+      }
       final int status = resp.statusCode ?? 0;
       return interpretServiceHealthResponse(
         instance.kind,
@@ -249,6 +280,9 @@ class HealthProbe {
     }
   }
 }
+
+/// Where Glances 4 answers; see the glances arm of [_config].
+const String _glances4Path = 'api/4/core';
 
 /// Interprets a completed HTTP health response without retaining or exposing
 /// its body. Public for focused tests; callers should normally use
@@ -347,7 +381,13 @@ Health interpretServiceHealthResponse(
       // attention.
       return Health.warning;
     case _HealthMode.publicEndpoint:
-      return (status >= 200 && status < 300) ? Health.ok : Health.error;
+      if (status >= 200 && status < 300) {
+        if (kind == ServiceKind.technitium && !_technitiumSaysOk(data)) {
+          return Health.warning;
+        }
+        return Health.ok;
+      }
+      return Health.error;
     case _HealthMode.reachable:
       return Health.ok;
     case _HealthMode.anonymous:
@@ -416,4 +456,22 @@ bool _subsonicSaysOk(Object? data) {
   }
   final Object? envelope = data['subsonic-response'];
   return envelope is Map && envelope['status'] == 'ok';
+}
+
+/// Whether a Technitium DNS /api/status response succeeded.
+///
+/// Returns true if status code was 2xx and body carries `{"status":"ok"}`.
+bool _technitiumSaysOk(Object? data) {
+  Object? body = data;
+  if (body is String) {
+    try {
+      body = jsonDecode(body);
+    } on FormatException {
+      return false;
+    }
+  }
+  if (body is! Map) {
+    return false;
+  }
+  return body['status'] == 'ok';
 }

@@ -8,6 +8,9 @@ import 'package:service_emby/service_emby.dart';
 import 'package:service_jellyfin/service_jellyfin.dart';
 import 'package:service_plex/service_plex.dart';
 import 'package:service_qbittorrent/service_qbittorrent.dart';
+import 'package:service_rtorrent/service_rtorrent.dart';
+import 'package:service_seerr/service_seerr.dart';
+import 'package:service_technitium/service_technitium.dart';
 
 import 'connection_test_result.dart';
 
@@ -18,7 +21,7 @@ import 'connection_test_result.dart';
 /// LAN URL, `forceExternal` tests the WAN URL. The form calls this once per
 /// filled-in URL.
 ///
-/// Key and token services (the *arr family, Seerr, Tautulli, SABnzbd, Glances,
+/// Key and token services (the *arr family, Tautulli, SABnzbd, Glances,
 /// Speedtest) are verified by [HealthProbe], whose authed endpoints already
 /// return 401/403 on a bad key. The session services log in for real, since
 /// that is the only way to check their credentials: Jellyfin and Emby each
@@ -29,6 +32,10 @@ import 'connection_test_result.dart';
 /// PocketBase's auth-with-password: its `api/health` endpoint is public (a
 /// lightweight probe would pass with any password), so it must attempt the real
 /// login, where a rejected email or password comes back as HTTP 400.
+///
+/// Seerr is asked who it is talking to. Its status endpoint answers anyone, so
+/// it proves neither an API key nor a sign-in; `auth/me` needs either, and
+/// a sign-in instance signs in for it first.
 ///
 /// AdGuard Home is asked once, signed. Its health probe carries no password,
 /// because AdGuard Home locks an address out after a few wrong ones, so the
@@ -107,6 +114,12 @@ class ConnectionTester {
         return _testAdguardHome(candidate, forced);
       case ServiceKind.slskd:
         return _testSlskd(forced);
+      case ServiceKind.seerr:
+        return _testSeerr(forced);
+      case ServiceKind.rtorrent:
+        return _testRtorrent(forced);
+      case ServiceKind.technitium:
+        return _testTechnitium(forced);
       default:
         final HealthProbe probe =
             HealthProbe(dioFactory: _ref.read(dioFactoryProvider));
@@ -232,6 +245,131 @@ class ConnectionTester {
       }
       return connectionResultFromError(error);
     } on Object catch (error) {
+      return connectionResultFromError(error);
+    } finally {
+      dio?.close(force: true);
+    }
+  }
+
+  /// Verifies an rTorrent candidate, and looks for its XML-RPC nearby when
+  /// the address answers with something else.
+  ///
+  /// People mostly have the ruTorrent page to hand, and on a seedbox rTorrent
+  /// is only reachable through ruTorrent's httprpc plugin beneath it. That
+  /// page answers fine, so without looking further the test could only say
+  /// the check did not pass.
+  Future<ConnectionTestResult> _testRtorrent(Instance forced) async {
+    switch (await _rtorrentAnswer(forced)) {
+      case RtorrentEndpointAnswer.xmlRpc:
+        return const ConnectionTestResult(
+          ConnectionOutcome.connected,
+          'Connected',
+        );
+      case RtorrentEndpointAnswer.refused:
+        return const ConnectionTestResult(
+          ConnectionOutcome.authFailed,
+          'Reachable, but the credentials were rejected',
+        );
+      case RtorrentEndpointAnswer.unreachable:
+        return const ConnectionTestResult(
+          ConnectionOutcome.unreachable,
+          'Could not reach the server',
+        );
+      case RtorrentEndpointAnswer.notXmlRpc:
+        break;
+    }
+    final bool external = forced.urlMode == UrlMode.forceExternal;
+    final String url = external ? forced.externalUrl : forced.localUrl;
+    for (final String path in rtorrentEndpointGuesses) {
+      final String? guess = rtorrentGuessUrl(url, path);
+      if (guess == null) {
+        break;
+      }
+      final Instance there = external
+          ? forced.copyWith(externalUrl: guess)
+          : forced.copyWith(localUrl: guess);
+      if (await _rtorrentAnswer(there) == RtorrentEndpointAnswer.xmlRpc) {
+        return ConnectionTestResult(
+          ConnectionOutcome.authFailed,
+          'Reachable, but rTorrent is not at this address. It answers at '
+          '$guess',
+          suggestedUrl: guess,
+        );
+      }
+    }
+    return const ConnectionTestResult(
+      ConnectionOutcome.authFailed,
+      'Reachable, but rTorrent did not answer here. Behind ruTorrent, as on '
+      'most seedboxes, the address ends in /plugins/httprpc/action.php. '
+      'Otherwise rTorrent is usually at /RPC2 or on port 8000',
+    );
+  }
+
+  Future<RtorrentEndpointAnswer> _rtorrentAnswer(Instance instance) async {
+    Dio? dio;
+    try {
+      dio = await _ref.read(dioFactoryProvider).create(instance);
+      return await checkRtorrentEndpoint(dio);
+    } on Object {
+      return RtorrentEndpointAnswer.unreachable;
+    } finally {
+      dio?.close(force: true);
+    }
+  }
+
+  Future<ConnectionTestResult> _testSeerr(Instance forced) async {
+    Dio? dio;
+    try {
+      dio = await createSeerrDio(_ref.read(dioFactoryProvider), forced);
+      final SeerrUser me = await SeerrApi(dio).me();
+      if (SeerrSignIn.fromAuth(forced.auth) == null) {
+        return const ConnectionTestResult(
+          ConnectionOutcome.connected,
+          'Connected',
+        );
+      }
+      final String name =
+          me.displayName.isNotEmpty ? me.displayName : me.username;
+      return ConnectionTestResult(
+        ConnectionOutcome.connected,
+        name.isEmpty ? 'Signed in' : 'Signed in as $name',
+      );
+    } on NetworkAuthException catch (e) {
+      // The sign-in's own reason, such as a wrong password or a sign-in
+      // method switched off in Seerr, says more than a generic refusal.
+      return SeerrSignIn.fromAuth(forced.auth) == null
+          ? connectionResultFromError(e)
+          : ConnectionTestResult(ConnectionOutcome.authFailed, e.message);
+    } on Object catch (error) {
+      return connectionResultFromError(error);
+    } finally {
+      dio?.close(force: true);
+    }
+  }
+
+  Future<ConnectionTestResult> _testTechnitium(Instance forced) async {
+    Dio? dio;
+    try {
+      dio = await _ref.read(dioFactoryProvider).create(forced);
+      final TechnitiumApi api = TechnitiumApi(dio);
+      await api.getSettings();
+      return const ConnectionTestResult(
+        ConnectionOutcome.connected,
+        'Connected',
+      );
+    } on TechnitiumAuthException catch (e) {
+      return ConnectionTestResult(
+        ConnectionOutcome.authFailed,
+        e.message.isNotEmpty ? e.message : 'Invalid API key',
+      );
+    } on Object catch (error) {
+      if (error is TechnitiumUnexpectedAnswer ||
+          error is NetworkNotFoundException) {
+        return const ConnectionTestResult(
+          ConnectionOutcome.unreachable,
+          'Reachable, but Technitium DNS did not answer at this address',
+        );
+      }
       return connectionResultFromError(error);
     } finally {
       dio?.close(force: true);

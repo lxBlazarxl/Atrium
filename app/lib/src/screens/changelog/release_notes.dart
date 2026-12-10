@@ -27,6 +27,103 @@ class ReleaseNote {
 /// Newest first. Update alongside appVersion and the pubspec at each release.
 const List<ReleaseNote> releaseNotes = <ReleaseNote>[
   ReleaseNote(
+    version: '1.13.0',
+    date: '2026-12-10',
+    groups: <ChangeGroup>[
+      ChangeGroup(ChangeCategory.added, <String>[
+        'Technitium DNS Server (beta): protection switch with timed pauses, statistics and top lists, a query log with one-tap block and allow, blocked and allowed zones, block lists, DNS zones and records, server settings and a dashboard widget.',
+        'Gotify (beta): read your notifications by application, load older ones, delete one or clear a feed, and a dashboard widget.',
+        "Long-press Atrium's launcher icon to open one of your services. Pick which ones in Settings > Sidebar > Launcher shortcuts.",
+        "rTorrent: select several torrents with a long-press to start, stop, recheck, label or remove them together.",
+        "rTorrent: Settings and Activity tabs. Settings changes rTorrent's speed, peer, network and disk settings while it runs; Activity lists errors, then finished and added torrents.",
+        'rTorrent: add a torrent with a label and pick its folder from the ones in use; switch trackers on and off and add new ones.',
+        'Glances 5 works, alongside Glances 4. Atrium detects which one it is talking to.',
+        'Glances can sign in with a username and password, for a Glances that has a password set.',
+      ]),
+      ChangeGroup(ChangeCategory.improved, <String>[
+        "rTorrent's torrent list is rebuilt: search, sort, a status menu with counts, label chips, live download and upload graphs, and rows with a progress bar that show ratio and amount uploaded once a torrent is finished.",
+        "rTorrent's torrent screen is rebuilt with Info, Files, Peers and Trackers tabs, a folder tree with priorities per folder, labels and Set location.",
+        "The Glances dashboard card shows CPU, memory, GPU, network and storage as tiles with live graphs.",
+        'The calendar and the Upcoming releases widget show one row per show per day, with the other episodes behind "+N more".',
+      ]),
+      ChangeGroup(ChangeCategory.fixed, <String>[
+        "Seerr posters load when Seerr's Image Caching is off.",
+        'Seerr watchlist titles open the right movie or show and show their posters.',
+        "Tracearr's today stats and 7-day activity follow your phone's timezone, with one bar per day.",
+      ]),
+    ],
+  ),
+  ReleaseNote(
+    version: '1.12.0',
+    date: '2026-11-24',
+    groups: <ChangeGroup>[
+      ChangeGroup(ChangeCategory.added, <String>[
+        'Prowlarr search can be narrowed to the indexers and categories you pick, or to all torrent or all Usenet indexers, from one filter button next to the search bar.',
+        "Prowlarr can search by type: TV, Movie, Audio or Book. Each type shows chips for the parameters it takes, such as ImdbId or Season, which put the {ImdbId:} token in for you.",
+        "qBittorrent shows what each torrent has uploaded and downloaded since qBittorrent started: beside the all-time totals on the torrent's screen, and on the cards while the list is sorted by session upload or download.",
+        "A torrent's category can be changed from its own screen: tap Category on the Overview tab. The current category is ticked.",
+      ]),
+      ChangeGroup(ChangeCategory.improved, <String>[
+        "The calendar's list view opens at today, or at the next day with releases, instead of the start of the month.",
+        "rTorrent's Test connection looks for rTorrent beneath the address you gave, such as ruTorrent's httprpc plugin, and offers the address it found. When it finds nothing it says where rTorrent usually is.",
+      ]),
+      ChangeGroup(ChangeCategory.fixed, <String>[
+        'API keys and tokens are no longer part of the address of poster and artwork requests to Radarr, Sonarr, Lidarr, Plex, Jellyfin and Emby. They travel in a header, like every other request, so a reverse proxy no longer writes them to its access log.',
+        "Lidarr's log file download saves the file through the app instead of opening the browser on an address carrying the API key.",
+        "rTorrent through ruTorrent's httprpc plugin works behind nginx.",
+        'qBittorrent cards keep their speeds, ratio and ETA inside the card on narrow phones and with large text.',
+      ]),
+    ],
+  ),
+  ReleaseNote(
+    version: '1.11.0',
+    date: '2026-11-18',
+    groups: <ChangeGroup>[
+      ChangeGroup(ChangeCategory.added, <String>[
+        'Share a movie or show to Atrium from another app to add it to Radarr or Sonarr. IMDb, TMDB, Letterboxd and Trakt links work, and so does a plain title. If it is already in your library its screen opens, otherwise the usual add sheet.',
+        'atrium:// links open Atrium at a service, a movie or a show, so a ntfy notification, a Tasker task or a shell command can take you straight there. For example atrium://sonarr/series?tvdb=81189. A link only ever opens a screen; adding still takes your tap.',
+        'The Radarr, Sonarr and Lidarr add sheets start from the choices you made on the last add to the same instance: root folder, quality profile, monitoring, search on add and the rest. Tags are not carried over.',
+      ]),
+      ChangeGroup(ChangeCategory.improved, <String>[
+        "The Radarr and Sonarr search screens close themselves after an add, and opening a title that is already in your library no longer holds up the next share or link.",
+      ]),
+    ],
+  ),
+  ReleaseNote(
+    version: '1.10.2',
+    date: '2026-11-09',
+    groups: <ChangeGroup>[
+      ChangeGroup(ChangeCategory.added, <String>[
+        "Seerr can sign in with one person's own account instead of the API key: a Seerr account, or a Jellyfin or Emby one. The screens then follow that account's Seerr permissions, so friends and family can request without being handed the admin key.",
+        "qBittorrent can edit a torrent's trackers. Edit trackers opens them as text, one URL per line with a blank line between tiers, and shows what Save will add and remove. Each tracker's menu can copy, edit or remove it, and rows show their tier.",
+      ]),
+      ChangeGroup(ChangeCategory.fixed, <String>[
+        'Lidarr artwork loads when Lidarr runs under a URL Base or behind a sign-in portal that only lets /api through, and it comes from the address Atrium is connected to, so covers show away from home too.',
+        "Seerr's Test connection and status check that the API key actually works. Before, any key passed.",
+        "qBittorrent's Tracker error and Unreachable states no longer show as Unknown.",
+      ]),
+    ],
+  ),
+  ReleaseNote(
+    version: '1.10.1',
+    date: '2026-11-02',
+    groups: <ChangeGroup>[
+      ChangeGroup(ChangeCategory.improved, <String>[
+        'Deluge is redesigned to match qBittorrent and Transmission. Download, upload and free space sit on three tiles with the session pause and speed limits under them, and adding a torrent moves to a floating button. The state filters move into a side drawer, with a Filtered strip and a dot on the filter button while one is on. Torrents show as cards with their speeds, ratio and ETA, with the actions on a long press, and the detail screen is built from panels, with peer country flags and a menu holding every torrent action.',
+        "The calendar's downloaded marker follows your theme's colours.",
+      ]),
+      ChangeGroup(ChangeCategory.fixed, <String>[
+        'On the slskd Transfers and Search tabs, pull to refresh shows below the search bar instead of over it.',
+        "slskd's version shows as 0.26.2 rather than 0.26.2.0.",
+        "slskd's Logs tab explains that the API key needs the Administrator role instead of showing a raw error.",
+        "Deluge's Active filter lists the torrents that are moving, and a paused or finished torrent no longer shows a fading speed and an ETA.",
+        "Closing Transmission's add sheet while a torrent is still being added no longer reports the add as failed.",
+        "Cleanuparr's error messages are readable on their red background.",
+        'The service form rejects a malformed second URL even when the first one is valid.',
+      ]),
+    ],
+  ),
+  ReleaseNote(
     version: '1.10.0',
     date: '2026-11-02',
     groups: <ChangeGroup>[

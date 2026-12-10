@@ -4,13 +4,13 @@ The central courtyard for your self-hosted media stack.
 One Android app that fronts Sonarr, Radarr, Lidarr, Prowlarr, Bazarr,
 Seerr, Ombi, Tautulli, Tracearr, Jellyfin, Emby, Plex, Navidrome,
 qBittorrent, Deluge, Transmission, rTorrent, aria2, slskd, SABnzbd, NZBGet, Glances,
-Speedtest Tracker, MySpeed, Beszel, dashdot, Gluetun, AdGuard Home, Cleanuparr
-and Unraid - and routes every request through the right URL whether you're on
+Speedtest Tracker, MySpeed, Beszel, dashdot, Gluetun, AdGuard Home, Technitium DNS,
+Cleanuparr, Gotify and Unraid - and routes every request through the right URL whether you're on
 the home Wi-Fi or out in the world.
 
 **[Website][site]** - screenshots and a tour, no install needed.
 
-> **Status:** v1.10.0. Install from [F-Droid][fdroid], or grab a signed APK
+> **Status:** v1.13.0. Install from [F-Droid][fdroid], or grab a signed APK
 > from the [releases page][releases].
 
 ## Why
@@ -35,6 +35,12 @@ external URLs.
 - **Controller, not a player.** Media servers are browse/manage/remote-
   control surfaces; playback stays with the official apps (deep links
   provided).
+- **Share and links.** Share a magnet or `.torrent` to a torrent client, or
+  a movie or show (IMDb, TMDB, Letterboxd, Trakt or just the title) to
+  Radarr or Sonarr. `atrium://` links open a service, movie or series from a
+  notification, Tasker or a shell.
+- **Launcher shortcuts.** Long-press Atrium's icon to jump straight to a
+  service; pick which ones in Settings > Sidebar > Launcher shortcuts.
 - **Wake-on-LAN.** Store your machines (MAC / broadcast / port) in the
   profile and wake them from Settings; magic packets are sent with pure
   Dart UDP.
@@ -59,9 +65,9 @@ each one covers:
 | Sonarr                 | 7 tabs incl. full Settings editor, sort/filter with the server's custom filters, calendar |
 | Radarr                 | same depth as Sonarr, movie flavored, with collection monitoring      |
 | Lidarr                 | artists, albums and tracks, wanted, activity, settings, log reader    |
-| Prowlarr               | indexers, search + grab, history, settings, system                    |
+| Prowlarr               | indexers, search by type with indexer and category filters + grab, history, settings, system |
 | Bazarr                 | series/movies, wanted, manual subtitle search, system                 |
-| Seerr                  | discover, search, requests management filtered by status              |
+| Seerr                  | discover, search, requests management filtered by status, sign in as a Seerr, Jellyfin or Emby user |
 | Ombi                   | requests with approve/deny/delete, search, discover                   |
 | Tautulli               | activity, history, stats, users, terminate                            |
 | Tracearr               | fleet overview, live streams, media catalog, user profiles, policy incidents |
@@ -69,22 +75,24 @@ each one covers:
 | Emby                   | same depth as Jellyfin                                                |
 | Plex                   | libraries, detail, seasons, music, genres, now-playing controller, plex.tv sign-in |
 | Navidrome              | artists, albums and tracks, playlists, ratings and favorites, search |
-| qBittorrent            | realtime list, add/manage, torrent detail, private/public badges, queue reorder, full settings, execution log, external IP |
-| Deluge                 | torrent list, add/manage, queue moves, speed limits, torrent detail (beta) |
+| qBittorrent            | realtime list, add/manage, torrent detail, category and tracker editing, session totals, private/public badges, queue reorder, full settings, execution log, external IP |
+| Deluge                 | torrent list with a filter drawer, add/manage, queue moves, speed limits, torrent detail (beta) |
 | Transmission           | the web UI's filters in a drawer, actions and inspector, full settings, turtle mode |
-| rTorrent               | torrent list, add/manage, priorities, speed limits, torrent detail (beta) |
+| rTorrent               | torrent list with search, sort, status and label filters, live rate graphs, bulk actions, add with label and folder, torrent detail with a folder tree, labels, set location and tracker editing, runtime settings, activity (beta) |
 | aria2                  | transfer list, add/manage, speed limits, download detail, full settings, Active downloads widget (beta) |
 | slskd                  | Soulseek P2P client, album search, peer shares browser, chat rooms & direct messages, transfer leaderboard, Active downloads widget (beta) |
 | SABnzbd                | queue, history with retry, speed limit, server stats                  |
 | NZBGet                 | queue with reorder/priority/category, add NZB, speed limit, history   |
-| Glances                | CPU/memory/network/disk monitoring                                    |
+| Glances                | CPU/memory/network/disk monitoring for Glances 4 and 5, optional login, dashboard card with live graphs |
 | Speedtest Tracker      | latest result, history chart, dashboard, confirmed remote test runs   |
 | MySpeed                | status and manual runs, the day's results, history with averages, password auth, dashboard widget |
 | Beszel                 | systems list, live metrics, per-system detail screen                  |
 | dashdot                | live CPU, memory, disk, and GPU usage with a system-info tab, dashboard widget |
 | Gluetun                | VPN status, forwarded port, reconnect, dashboard widget               |
 | AdGuard Home           | protection switch and timed pause, statistics, top clients and domains, query log with block and unblock, blocklists, custom rules, blocked services and rewrites, persistent and runtime clients, DNS, cache, access and retention settings, dashboard widget |
+| Technitium DNS         | protection switch and timed pauses (30s, 1m, 10m, 1h, disable/enable), query rate and blocked sparklines, top clients/domains/blocked leaderboards with top-1000 drill-down (1h, 24h, 7d, 30d, 1y), a scrolling query log (needs the Query Logs app) with response filters, search and one-tap block/allow, Filtering hub (blocked/allowed zones + import/flush, block list URLs, blocking mode & bypass), scrolling Zones list, DNS record CRUD + DNSSEC, Settings hub (DNS & forwarders, cache browser/flush, DHCP scopes/leases, DNS client, DNS apps & store, server logs, updates/cluster/sessions), dashboard widget (beta) |
 | Cleanuparr             | system status, operational metrics, active strikes ledger & reset, audit events feed, background cleaner job triggers, dashboard widget (beta) |
+| Gotify                 | notifications by application, load older, delete or clear, dashboard widget (beta) |
 | Unraid                 | array and disk health, system with per-core load, Docker, VM control  |
 
 ## Install

@@ -2,13 +2,14 @@ name: atrium
 description: Atrium - mobile controller for a self-hosted media stack.
 publish_to: none
 resolution: workspace
-version: 1.10.0+27
+version: 1.13.0+32
 
 environment:
   sdk: ^3.6.0
   flutter: ^3.27.0
 
 dependencies:
+  clock: ^1.1.2
   collection: ^1.18.0
   connectivity_plus: ^7.2.0
   core_models:
@@ -47,6 +48,7 @@ dependencies:
   service_sabnzbd:
   service_sonarr:
   service_glances:
+  service_gotify:
   service_beszel:
   service_dashdot:
   service_speedtest_tracker:
@@ -64,6 +66,7 @@ dependencies:
   service_aria2:
   service_cleanuparr:
   service_slskd:
+  service_technitium:
   url_launcher: ^6.3.2
 dev_dependencies:
   flutter_launcher_icons: ^0.14.3
