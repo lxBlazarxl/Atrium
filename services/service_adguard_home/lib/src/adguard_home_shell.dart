@@ -75,6 +75,43 @@ class _AdguardHomeShellState extends ConsumerState<AdguardHomeShell> {
     final AdguardHomeClientsView? addTo =
         clients == null || clients.hasError ? null : clients.value;
 
+    // At wide widths (desktop, tablet landscape) the bottom bar becomes a
+    // rail beside the content, and the tab content caps at a centered
+    // readable width; below the breakpoint it is unchanged.
+    final bool wide = MediaQuery.sizeOf(context).width >= 1100;
+
+    const List<(IconData, IconData, String)> destinations =
+        <(IconData, IconData, String)>[
+      (Icons.shield_outlined, Icons.shield, 'Home'),
+      (Icons.receipt_long_outlined, Icons.receipt_long, 'Query log'),
+      (Icons.filter_alt_outlined, Icons.filter_alt, 'Filters'),
+      (Icons.devices_outlined, Icons.devices, 'Clients'),
+      (Icons.settings_outlined, Icons.settings, 'Settings'),
+    ];
+
+    final Widget stack = IndexedStack(
+      index: tab,
+      children: <Widget>[
+        AdguardHomeHomeTab(instance: _instance),
+        if (_shown.contains(_queryLog))
+          AdguardHomeQueryLogTab(instance: _instance)
+        else
+          const SizedBox.shrink(),
+        if (_shown.contains(_filters))
+          AdguardHomeFiltersTab(instance: _instance)
+        else
+          const SizedBox.shrink(),
+        if (_shown.contains(_clients))
+          AdguardHomeClientsTab(instance: _instance)
+        else
+          const SizedBox.shrink(),
+        if (_shown.contains(_settings))
+          AdguardHomeSettingsTab(instance: _instance)
+        else
+          const SizedBox.shrink(),
+      ],
+    );
+
     return PopScope<Object?>(
       canPop: false,
       onPopInvokedWithResult: (bool didPop, Object? result) {
@@ -131,28 +168,41 @@ class _AdguardHomeShellState extends ConsumerState<AdguardHomeShell> {
               ),
           ],
         ),
-        body: IndexedStack(
-          index: tab,
-          children: <Widget>[
-            AdguardHomeHomeTab(instance: _instance),
-            if (_shown.contains(_queryLog))
-              AdguardHomeQueryLogTab(instance: _instance)
-            else
-              const SizedBox.shrink(),
-            if (_shown.contains(_filters))
-              AdguardHomeFiltersTab(instance: _instance)
-            else
-              const SizedBox.shrink(),
-            if (_shown.contains(_clients))
-              AdguardHomeClientsTab(instance: _instance)
-            else
-              const SizedBox.shrink(),
-            if (_shown.contains(_settings))
-              AdguardHomeSettingsTab(instance: _instance)
-            else
-              const SizedBox.shrink(),
-          ],
-        ),
+        body: wide
+            ? Row(
+                children: <Widget>[
+                  NavigationRail(
+                    selectedIndex: tab,
+                    labelType: NavigationRailLabelType.all,
+                    onDestinationSelected: _show,
+                    destinations: <NavigationRailDestination>[
+                      for (final (IconData icon, IconData selectedIcon, String label)
+                          in destinations)
+                        NavigationRailDestination(
+                          icon: Icon(icon),
+                          selectedIcon: Icon(selectedIcon),
+                          label: Text(label),
+                        ),
+                    ],
+                  ),
+                  const VerticalDivider(width: 1),
+                  Expanded(
+                    child: LayoutBuilder(
+                      builder: (BuildContext context,
+                          BoxConstraints constraints,) {
+                        final double inset =
+                            ((constraints.maxWidth - 1100) / 2)
+                                .clamp(0.0, double.infinity);
+                        return Padding(
+                          padding: EdgeInsets.symmetric(horizontal: inset),
+                          child: stack,
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              )
+            : stack,
         floatingActionButton: addTo == null
             ? null
             : FloatingActionButton.extended(
@@ -165,36 +215,20 @@ class _AdguardHomeShellState extends ConsumerState<AdguardHomeShell> {
                 icon: const Icon(Icons.add),
                 label: const Text('Add client'),
               ),
-        bottomNavigationBar: AtriumBottomNav(
+        bottomNavigationBar: wide
+            ? null
+            : AtriumBottomNav(
           visible: true,
           selectedIndex: tab,
           onDestinationSelected: _show,
-          destinations: const <NavigationDestination>[
-            NavigationDestination(
-              icon: Icon(Icons.shield_outlined),
-              selectedIcon: Icon(Icons.shield),
-              label: 'Home',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.receipt_long_outlined),
-              selectedIcon: Icon(Icons.receipt_long),
-              label: 'Query log',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.filter_alt_outlined),
-              selectedIcon: Icon(Icons.filter_alt),
-              label: 'Filters',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.devices_outlined),
-              selectedIcon: Icon(Icons.devices),
-              label: 'Clients',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.settings_outlined),
-              selectedIcon: Icon(Icons.settings),
-              label: 'Settings',
-            ),
+          destinations: <NavigationDestination>[
+            for (final (IconData icon, IconData selectedIcon, String label)
+                in destinations)
+              NavigationDestination(
+                icon: Icon(icon),
+                selectedIcon: Icon(selectedIcon),
+                label: label,
+              ),
           ],
         ),
       ),
