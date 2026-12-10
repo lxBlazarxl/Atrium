@@ -168,7 +168,18 @@ class _GotifyHomeState extends ConsumerState<GotifyHome> {
             onRetry: _refresh,
             data: (GotifyMessageFeed data) => EasyRefresh(
               onRefresh: _refresh,
-              child: data.messages.isEmpty
+              // At wide widths the feed caps at a readable width, centered,
+            // instead of stretching message rows edge to edge. (A grid
+            // would fight the swipe-to-delete gesture.)
+            child: LayoutBuilder(
+              builder: (BuildContext context, BoxConstraints constraints) {
+                final double inset = constraints.maxWidth >= 1080
+                    ? ((constraints.maxWidth - 900) / 2)
+                          .clamp(0.0, double.infinity)
+                    : 0;
+                return Padding(
+                  padding: EdgeInsets.symmetric(horizontal: inset),
+                  child: data.messages.isEmpty
                   ? ListView(
                       children: const <Widget>[
                         SizedBox(height: 120),
@@ -215,8 +226,11 @@ class _GotifyHomeState extends ConsumerState<GotifyHome> {
                         );
                       },
                     ),
+                );
+              },
             ),
           ),
+        ),
         ),
       ],
     );
