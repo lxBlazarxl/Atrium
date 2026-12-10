@@ -116,6 +116,25 @@ class _NavidromeHomeState extends ConsumerState<NavidromeHome> {
       NavidromeOverviewTab(instance: widget.instance),
     ];
 
+    // At wide widths (desktop, tablet landscape) the bottom bar becomes a
+    // rail beside the content; below the breakpoint it is unchanged.
+    final bool wide = MediaQuery.sizeOf(context).width >= 1100;
+
+    void selectTab(int index) {
+      ref.read(navidromeActiveTabIndexProvider(widget.instance).notifier).state =
+          index;
+    }
+
+    const List<(IconData, IconData, String)> destinations =
+        <(IconData, IconData, String)>[
+      (Icons.album_outlined, Icons.album, 'Albums'),
+      (Icons.person_outlined, Icons.person, 'Artists'),
+      (Icons.queue_music_outlined, Icons.queue_music, 'Playlists'),
+      (Icons.insights_outlined, Icons.insights_rounded, 'Overview'),
+    ];
+
+    final Widget stack = IndexedStack(index: currentIndex, children: tabs);
+
     return Scaffold(
       drawerEdgeDragWidth: widget.drawer != null
           ? MediaQuery.sizeOf(context).width * 0.15
@@ -244,15 +263,35 @@ class _NavidromeHomeState extends ConsumerState<NavidromeHome> {
 
                 GoRouter.of(context).go(AtriumRoutes.dashboard);
               },
-              child: IndexedStack(
-                index: currentIndex,
-                children: tabs,
-              ),
+              child: wide
+                  ? Row(
+                      children: <Widget>[
+                        NavigationRail(
+                          selectedIndex: currentIndex,
+                          labelType: NavigationRailLabelType.all,
+                          onDestinationSelected: selectTab,
+                          destinations: <NavigationRailDestination>[
+                            for (final (IconData icon, IconData selectedIcon, String label)
+                                in destinations)
+                              NavigationRailDestination(
+                                icon: Icon(icon),
+                                selectedIcon: Icon(selectedIcon),
+                                label: Text(label),
+                              ),
+                          ],
+                        ),
+                        const VerticalDivider(width: 1),
+                        Expanded(child: stack),
+                      ],
+                    )
+                  : stack,
             );
           },
         ),
       ),
-      bottomNavigationBar: AnimatedContainer(
+      bottomNavigationBar: wide
+          ? null
+          : AnimatedContainer(
         duration: const Duration(milliseconds: 200),
         height: isNavbarVisible ? 80 : 0,
         child: SingleChildScrollView(
@@ -261,34 +300,15 @@ class _NavidromeHomeState extends ConsumerState<NavidromeHome> {
             height: 80,
             child: NavigationBar(
               selectedIndex: currentIndex,
-              onDestinationSelected: (int index) {
-                ref
-                    .read(
-                      navidromeActiveTabIndexProvider(widget.instance).notifier,
-                    )
-                    .state = index;
-              },
-              destinations: const <NavigationDestination>[
-                NavigationDestination(
-                  icon: Icon(Icons.album_outlined),
-                  selectedIcon: Icon(Icons.album),
-                  label: 'Albums',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.person_outlined),
-                  selectedIcon: Icon(Icons.person),
-                  label: 'Artists',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.queue_music_outlined),
-                  selectedIcon: Icon(Icons.queue_music),
-                  label: 'Playlists',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.insights_outlined),
-                  selectedIcon: Icon(Icons.insights_rounded),
-                  label: 'Overview',
-                ),
+              onDestinationSelected: selectTab,
+              destinations: <NavigationDestination>[
+                for (final (IconData icon, IconData selectedIcon, String label)
+                    in destinations)
+                  NavigationDestination(
+                    icon: Icon(icon),
+                    selectedIcon: Icon(selectedIcon),
+                    label: label,
+                  ),
               ],
             ),
           ),
@@ -320,17 +340,33 @@ class _NavidromeHomeState extends ConsumerState<NavidromeHome> {
     double line(TextStyle? style, double size, double height) =>
         scaler.scale(style?.fontSize ?? size) * (style?.height ?? height);
 
-    final double cover =
-        (MediaQuery.sizeOf(context).width - Insets.md * 2 - Insets.sm) / 2;
+    final double textExtent = _coverGap +
+        line(theme.textTheme.titleSmall, 14, 1.43) +
+        line(theme.textTheme.bodySmall, 12, 1.33) +
+        Insets.md;
+    // Inner width after the grid's own horizontal padding. Driven by the
+    // window width (exact on mobile; on desktop the framed pane is
+    // narrower, which only leaves a little extra cell height).
+    final double inner = MediaQuery.sizeOf(context).width - Insets.md * 2;
+    if (inner >= 900) {
+      // Wide widths: as many ~220dp cover columns as fit, instead of two
+      // phone-width columns ballooning to fill a desktop window.
+      const double maxCover = 220;
+      final int columns = (inner / (maxCover + Insets.sm)).ceil();
+      final double cover = (inner - Insets.sm * (columns - 1)) / columns;
+      return SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: columns,
+        crossAxisSpacing: Insets.sm,
+        mainAxisSpacing: Insets.sm,
+        mainAxisExtent: cover + textExtent,
+      );
+    }
+    final double cover = (inner - Insets.sm) / 2;
     return SliverGridDelegateWithFixedCrossAxisCount(
       crossAxisCount: 2,
       crossAxisSpacing: Insets.sm,
       mainAxisSpacing: Insets.sm,
-      mainAxisExtent: cover +
-          _coverGap +
-          line(theme.textTheme.titleSmall, 14, 1.43) +
-          line(theme.textTheme.bodySmall, 12, 1.33) +
-          Insets.md,
+      mainAxisExtent: cover + textExtent,
     );
   }
 
