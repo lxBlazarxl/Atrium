@@ -272,7 +272,10 @@ class _ArtistsTabState extends ConsumerState<ArtistsTab>
               ref.invalidate(lidarrArtistsProvider(instance));
               await ref.read(lidarrArtistsProvider(instance).future);
             },
-            child: CustomScrollView(
+            child: LayoutBuilder(
+              builder: (BuildContext context, BoxConstraints constraints) {
+                final bool wide = constraints.maxWidth >= 1080;
+                return CustomScrollView(
               controller: _scrollController,
               physics: const AlwaysScrollableScrollPhysics(),
               slivers: [
@@ -565,9 +568,12 @@ class _ArtistsTabState extends ConsumerState<ArtistsTab>
                             selectedIds: selectedIds,
                             inSelectionMode: inSelectionMode,
                             onToggleSelection: _toggleSelection,
+                            wide: wide,
                           ),
                   ),
               ],
+                );
+              },
             ),
           );
         },

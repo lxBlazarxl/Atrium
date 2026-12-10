@@ -101,6 +101,35 @@ class LidarrHome extends ConsumerWidget {
       SystemTab(instance: instance),
     ];
 
+    // At wide widths (desktop, tablet landscape) the bottom bar becomes a
+    // rail beside the content; below the breakpoint it is unchanged.
+    final bool wide = MediaQuery.sizeOf(context).width >= 1100;
+
+    void selectTab(int index) {
+      if (index == currentIndex) {
+        ref
+            .read(
+              lidarrHomeScrollToTopProvider((instance, index)).notifier,
+            )
+            .update((state) => state + 1);
+      } else {
+        ref
+            .read(lidarrActiveTabBarIndexProvider(instance).notifier)
+            .state = index;
+      }
+    }
+
+    const List<(IconData, IconData, String)> destinations =
+        <(IconData, IconData, String)>[
+      (Icons.person_outline, Icons.person, 'Artists'),
+      (Icons.swap_vert_outlined, Icons.swap_vert, 'Activity'),
+      (Icons.running_with_errors_outlined, Icons.running_with_errors, 'Wanted'),
+      (Icons.settings_outlined, Icons.settings, 'Settings'),
+      (Icons.computer_outlined, Icons.computer, 'System'),
+    ];
+
+    final Widget stack = IndexedStack(index: currentIndex, children: tabs);
+
     return Scaffold(
       drawerEdgeDragWidth:
           drawer != null ? MediaQuery.sizeOf(context).width * 0.15 : null,
@@ -163,15 +192,35 @@ class LidarrHome extends ConsumerWidget {
                 // If nothing to unwind, go back to dashboard.
                 GoRouter.of(context).go(AtriumRoutes.dashboard);
               },
-              child: IndexedStack(
-                index: currentIndex,
-                children: tabs,
-              ),
+              child: wide
+                  ? Row(
+                      children: <Widget>[
+                        NavigationRail(
+                          selectedIndex: currentIndex,
+                          labelType: NavigationRailLabelType.all,
+                          onDestinationSelected: selectTab,
+                          destinations: <NavigationRailDestination>[
+                            for (final (IconData icon, IconData selectedIcon, String label)
+                                in destinations)
+                              NavigationRailDestination(
+                                icon: Icon(icon),
+                                selectedIcon: Icon(selectedIcon),
+                                label: Text(label),
+                              ),
+                          ],
+                        ),
+                        const VerticalDivider(width: 1),
+                        Expanded(child: stack),
+                      ],
+                    )
+                  : stack,
             );
           },
         ),
       ),
-      bottomNavigationBar: AnimatedContainer(
+      bottomNavigationBar: wide
+          ? null
+          : AnimatedContainer(
         duration: const Duration(milliseconds: 200),
         height: isNavbarVisible && !isSelecting ? 80 : 0,
         child: SingleChildScrollView(
@@ -180,46 +229,15 @@ class LidarrHome extends ConsumerWidget {
             height: 80,
             child: NavigationBar(
               selectedIndex: currentIndex,
-              onDestinationSelected: (int index) {
-                if (index == currentIndex) {
-                  ref
-                      .read(
-                        lidarrHomeScrollToTopProvider((instance, index))
-                            .notifier,
-                      )
-                      .update((state) => state + 1);
-                } else {
-                  ref
-                      .read(lidarrActiveTabBarIndexProvider(instance).notifier)
-                      .state = index;
-                }
-              },
-              destinations: const [
-                NavigationDestination(
-                  icon: Icon(Icons.person_outline),
-                  selectedIcon: Icon(Icons.person),
-                  label: 'Artists',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.swap_vert_outlined),
-                  selectedIcon: Icon(Icons.swap_vert),
-                  label: 'Activity',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.running_with_errors_outlined),
-                  selectedIcon: Icon(Icons.running_with_errors),
-                  label: 'Wanted',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.settings_outlined),
-                  selectedIcon: Icon(Icons.settings),
-                  label: 'Settings',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.computer_outlined),
-                  selectedIcon: Icon(Icons.computer),
-                  label: 'System',
-                ),
+              onDestinationSelected: selectTab,
+              destinations: <NavigationDestination>[
+                for (final (IconData icon, IconData selectedIcon, String label)
+                    in destinations)
+                  NavigationDestination(
+                    icon: Icon(icon),
+                    selectedIcon: Icon(selectedIcon),
+                    label: label,
+                  ),
               ],
             ),
           ),

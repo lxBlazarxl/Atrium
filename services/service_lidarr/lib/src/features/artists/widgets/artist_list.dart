@@ -15,6 +15,7 @@ class ArtistList extends StatelessWidget {
     required this.selectedIds,
     required this.inSelectionMode,
     required this.onToggleSelection,
+    this.wide = false,
     super.key,
   });
 
@@ -24,15 +25,16 @@ class ArtistList extends StatelessWidget {
   final bool inSelectionMode;
   final void Function(int artistId) onToggleSelection;
 
+  /// At wide widths the same cards lay out in a two-column grid instead of
+  /// a single-column list (card height is fixed at 86).
+  final bool wide;
+
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final ColorScheme cs = theme.colorScheme;
 
-    return SliverList.separated(
-      itemCount: artists.length,
-      separatorBuilder: (_, __) => const SizedBox(height: 10),
-      itemBuilder: (context, index) {
+    Widget cardFor(int index) {
         final ArtistResource artist = artists[index];
         final int artistId = artist.id ?? 0;
         final bool isSelected = selectedIds.contains(artistId);
@@ -320,7 +322,26 @@ class ArtistList extends StatelessWidget {
             ),
           ),
         );
-      },
+    }
+
+    if (wide) {
+      return SliverGrid(
+        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+          maxCrossAxisExtent: 620,
+          crossAxisSpacing: 10,
+          mainAxisSpacing: 10,
+          mainAxisExtent: 86,
+        ),
+        delegate: SliverChildBuilderDelegate(
+          (BuildContext context, int index) => cardFor(index),
+          childCount: artists.length,
+        ),
+      );
+    }
+    return SliverList.separated(
+      itemCount: artists.length,
+      separatorBuilder: (_, __) => const SizedBox(height: 10),
+      itemBuilder: (BuildContext context, int index) => cardFor(index),
     );
   }
 }
