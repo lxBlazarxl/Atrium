@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'bazarr_movie_detail_screen.dart';
 import 'bazarr_providers.dart';
+import 'bazarr_responsive_list.dart';
 import 'models/bazarr_models.dart';
 
 /// The Movies tab: all Radarr-backed movies with their subtitle status. Tapping
@@ -59,13 +60,12 @@ class BazarrMoviesTab extends ConsumerWidget {
         messageText: 'Last updated at %T',
       ),
       onRefresh: () async => ref.invalidate(bazarrMoviesProvider(instance)),
-      child: ListView.separated(
-            padding: Insets.page,
-            itemCount: list.length,
-            separatorBuilder: (_, __) => const SizedBox(height: Insets.sm),
-            itemBuilder: (BuildContext context, int index) =>
-                _MovieCard(instance: instance, movie: list[index]),
-          ),
+      child: BazarrResponsiveList(
+        padding: Insets.page,
+        itemCount: list.length,
+        itemBuilder: (BuildContext context, int index) =>
+            _MovieCard(instance: instance, movie: list[index]),
+      ),
     );
         
           },

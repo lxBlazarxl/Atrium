@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'bazarr_providers.dart';
+import 'bazarr_responsive_list.dart';
 import 'models/bazarr_models.dart';
 
 /// The History tab: a unified, newest-first log of subtitle downloads,
@@ -58,13 +59,12 @@ class BazarrHistoryTab extends ConsumerWidget {
         messageText: 'Last updated at %T',
       ),
       onRefresh: () async => ref.invalidate(bazarrHistoryProvider(instance)),
-      child: ListView.separated(
-            padding: Insets.pageH,
-            itemCount: items.length,
-            separatorBuilder: (_, __) => const SizedBox(height: Insets.sm),
-            itemBuilder: (BuildContext context, int i) =>
-                _HistoryTile(item: items[i]),
-          ),
+      child: BazarrResponsiveList(
+        padding: Insets.pageH,
+        itemCount: items.length,
+        itemBuilder: (BuildContext context, int i) =>
+            _HistoryTile(item: items[i]),
+      ),
     );
         
           },

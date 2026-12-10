@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'bazarr_providers.dart';
+import 'bazarr_responsive_list.dart';
 import 'models/bazarr_models.dart';
 
 /// The Wanted tab: a badges header (wanted episodes / movies / provider count)
@@ -47,7 +48,7 @@ class BazarrWantedTab extends ConsumerWidget {
                     message: 'Nothing is waiting on subtitles.',
                   );
                 }
-                return ListView.separated(
+                return BazarrResponsiveList(
                   padding: const EdgeInsets.fromLTRB(
                     Insets.lg,
                     0,
@@ -55,8 +56,6 @@ class BazarrWantedTab extends ConsumerWidget {
                     Insets.lg,
                   ),
                   itemCount: rows.length,
-                  separatorBuilder: (_, __) =>
-                      const SizedBox(height: Insets.sm),
                   itemBuilder: (BuildContext context, int index) =>
                       _WantedTile(row: rows[index]),
                 );

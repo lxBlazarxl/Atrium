@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'bazarr_providers.dart';
+import 'bazarr_responsive_list.dart';
 import 'bazarr_series_detail_screen.dart';
 import 'models/bazarr_models.dart';
 
@@ -59,13 +60,12 @@ class BazarrSeriesTab extends ConsumerWidget {
         messageText: 'Last updated at %T',
       ),
       onRefresh: () async => ref.invalidate(bazarrSeriesProvider(instance)),
-      child: ListView.separated(
-            padding: Insets.page,
-            itemCount: list.length,
-            separatorBuilder: (_, __) => const SizedBox(height: Insets.sm),
-            itemBuilder: (BuildContext context, int index) =>
-                _SeriesCard(instance: instance, series: list[index]),
-          ),
+      child: BazarrResponsiveList(
+        padding: Insets.page,
+        itemCount: list.length,
+        itemBuilder: (BuildContext context, int index) =>
+            _SeriesCard(instance: instance, series: list[index]),
+      ),
     );
         
           },
