@@ -65,7 +65,17 @@ class _SpeedtestTrackerHomeState extends ConsumerState<SpeedtestTrackerHome> {
               : null,
           onRefresh: _refresh,
           onLoad: history.hasMore ? _loadMore : null,
-          child: ListView(
+          // At wide widths the dashboard column caps at 1100dp, centered,
+          // instead of stretching cards/charts edge to edge.
+          child: LayoutBuilder(
+            builder: (BuildContext context, BoxConstraints constraints) {
+              final double inset = constraints.maxWidth >= 1080
+                  ? ((constraints.maxWidth - 1100) / 2)
+                        .clamp(0.0, double.infinity)
+                  : 0;
+              return Padding(
+                padding: EdgeInsets.symmetric(horizontal: inset),
+                child: ListView(
             physics: const AlwaysScrollableScrollPhysics(),
             padding: Insets.page,
             children: <Widget>[
@@ -105,6 +115,9 @@ class _SpeedtestTrackerHomeState extends ConsumerState<SpeedtestTrackerHome> {
                 ),
               ),
             ],
+                ),
+              );
+            },
           ),
         );
       },
