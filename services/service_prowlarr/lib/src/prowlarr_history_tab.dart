@@ -110,19 +110,39 @@ class _ProwlarrHistoryTabState extends ConsumerState<ProwlarrHistoryTab> {
       ),
       onRefresh: () async =>
                 ref.invalidate(prowlarrHistoryProvider(args)),
-      child: ListView.separated(
-                  padding: Insets.page,
-                  itemCount: page.records.length,
-                  separatorBuilder: (_, __) =>
-                      const SizedBox(height: Insets.sm),
-                  itemBuilder: (BuildContext context, int index) {
-                    final ProwlarrHistoryRecord r = page.records[index];
-                    return _HistoryTile(
-                      record: r,
-                      indexerName: names[r.indexerId],
-                    );
-                  },
-                ),
+      // At wide widths the history tiles lay out in a two-column grid
+      // instead of stretching edge to edge in one column.
+      child: LayoutBuilder(
+        builder: (BuildContext context, BoxConstraints constraints) {
+          Widget tile(int index) {
+            final ProwlarrHistoryRecord r = page.records[index];
+            return _HistoryTile(
+              record: r,
+              indexerName: names[r.indexerId],
+            );
+          }
+
+          if (constraints.maxWidth >= 1080) {
+            return GridView.builder(
+              padding: Insets.page,
+              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                maxCrossAxisExtent: 620,
+                crossAxisSpacing: Insets.sm,
+                mainAxisSpacing: Insets.sm,
+                mainAxisExtent: 84,
+              ),
+              itemCount: page.records.length,
+              itemBuilder: (BuildContext context, int index) => tile(index),
+            );
+          }
+          return ListView.separated(
+            padding: Insets.page,
+            itemCount: page.records.length,
+            separatorBuilder: (_, __) => const SizedBox(height: Insets.sm),
+            itemBuilder: (BuildContext context, int index) => tile(index),
+          );
+        },
+      ),
     );
               
           },

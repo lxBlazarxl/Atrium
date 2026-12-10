@@ -49,11 +49,16 @@ class _ProwlarrHomeState extends State<ProwlarrHome>
 
   @override
   Widget build(BuildContext context) {
+    // At wide widths the tab bar hugs the left edge at its natural width
+    // instead of stretching tabs across the whole window.
+    final bool wide = MediaQuery.sizeOf(context).width >= 1100;
     return Scaffold(
       body: Column(
         children: <Widget>[
           TabBar(
             controller: _tab,
+            isScrollable: wide,
+            tabAlignment: wide ? TabAlignment.start : null,
             tabs: const <Widget>[
               Tab(text: 'Indexers'),
               Tab(text: 'History'),
@@ -184,22 +189,46 @@ class _IndexersTab extends ConsumerWidget {
         ref.invalidate(prowlarrIndexersProvider(instance));
         ref.invalidate(prowlarrStatsByIdProvider(instance));
       },
-      child: ListView.separated(
+      // At wide widths the indexer cards lay out in a two-column grid
+      // instead of stretching edge to edge in one column.
+      child: LayoutBuilder(
+        builder: (BuildContext context, BoxConstraints constraints) {
+          Widget card(int index) {
+            final ProwlarrIndexer ix = list[index];
+            return _IndexerCard(
+              indexer: ix,
+              stat: stats[ix.id],
+              onTap: () => onEdit(ix.id),
+            );
+          }
+
+          if (constraints.maxWidth >= 1080) {
+            return GridView.builder(
+              padding: const EdgeInsets.symmetric(
+                horizontal: Insets.lg,
+                vertical: Insets.sm,
+              ),
+              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                maxCrossAxisExtent: 620,
+                crossAxisSpacing: Insets.sm,
+                mainAxisSpacing: Insets.sm,
+                mainAxisExtent: 96,
+              ),
+              itemCount: list.length,
+              itemBuilder: (BuildContext context, int index) => card(index),
+            );
+          }
+          return ListView.separated(
             padding: const EdgeInsets.symmetric(
               horizontal: Insets.lg,
               vertical: Insets.sm,
             ),
             itemCount: list.length,
             separatorBuilder: (_, __) => const SizedBox(height: Insets.sm),
-            itemBuilder: (BuildContext context, int index) {
-              final ProwlarrIndexer ix = list[index];
-              return _IndexerCard(
-                indexer: ix,
-                stat: stats[ix.id],
-                onTap: () => onEdit(ix.id),
-              );
-            },
-          ),
+            itemBuilder: (BuildContext context, int index) => card(index),
+          );
+        },
+      ),
     );
         
           },
