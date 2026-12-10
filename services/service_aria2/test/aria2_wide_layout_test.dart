@@ -20,7 +20,6 @@ const Aria2Snapshot _snapshot = Aria2Snapshot(
     downloadSpeed: 2097152,
     uploadSpeed: 102400,
     numActive: 2,
-    numWaiting: 0,
   ),
   version: Aria2Version(
     version: '1.37.0',
