@@ -189,6 +189,49 @@ class _MoviesTabState extends ConsumerState<MoviesTab>
           value: filtered,
           onRetry: () => ref.invalidate(radarrMoviesProvider(widget.instance)),
           data: (List<RadarrMovie> list) {
+            Widget bannerFor(RadarrMovie m) {
+              final bool isSelected = selection.contains(m.id);
+              return _MovieBannerCard(
+                instance: widget.instance,
+                movie: m,
+                selected: isSelected,
+                onLongPress: () {
+                  final notifier = ref.read(
+                    radarrMoviesSelectionProvider(widget.instance).notifier,
+                  );
+                  if (isSelected) {
+                    notifier.state =
+                        selection.where((id) => id != m.id).toSet();
+                  } else {
+                    notifier.state = {...selection, m.id};
+                  }
+                },
+                onTap: () {
+                  if (isSelecting) {
+                    final notifier = ref.read(
+                      radarrMoviesSelectionProvider(widget.instance).notifier,
+                    );
+                    if (isSelected) {
+                      notifier.state =
+                          selection.where((id) => id != m.id).toSet();
+                    } else {
+                      notifier.state = {...selection, m.id};
+                    }
+                  } else {
+                    Navigator.of(context, rootNavigator: true).push(
+                      FadePageRoute<void>(
+                        builder: (BuildContext context) => MovieDetailScreen(
+                          instance: widget.instance,
+                          movieId: m.id,
+                          movie: m,
+                        ),
+                      ),
+                    );
+                  }
+                },
+              );
+            }
+
             return EasyRefresh(
           header: const ClassicHeader(
             position: IndicatorPosition.locator,
@@ -204,7 +247,10 @@ class _MoviesTabState extends ConsumerState<MoviesTab>
                 ref.invalidate(radarrMoviesProvider(widget.instance));
                 await ref.read(radarrMoviesProvider(widget.instance).future);
               },
-              child: CustomScrollView(
+              child: LayoutBuilder(
+                builder: (BuildContext context, BoxConstraints constraints) {
+                  final bool wide = constraints.maxWidth >= 1080;
+                  return CustomScrollView(
                 physics: const AlwaysScrollableScrollPhysics(),
                 controller: _scrollController,
                 slivers: <Widget>[
@@ -457,6 +503,33 @@ class _MoviesTabState extends ConsumerState<MoviesTab>
                         ),
                       ),
                     )
+                  else if (wide)
+                    // List mode at wide widths: the same banner cards in two
+                    // columns (banner height is fixed at 120), instead of
+                    // stretching edge to edge. Grid mode above already
+                    // expands to fill the width.
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(
+                        Insets.md,
+                        Insets.md,
+                        Insets.md,
+                        80.0,
+                      ),
+                      sliver: SliverGrid(
+                        gridDelegate:
+                            const SliverGridDelegateWithMaxCrossAxisExtent(
+                          maxCrossAxisExtent: 620,
+                          crossAxisSpacing: Insets.md,
+                          mainAxisSpacing: Insets.md,
+                          mainAxisExtent: 120,
+                        ),
+                        delegate: SliverChildBuilderDelegate(
+                          (BuildContext context, int index) =>
+                              bannerFor(list[index]),
+                          childCount: list.length,
+                        ),
+                      ),
+                    )
                   else
                     SliverPadding(
                       padding: const EdgeInsets.fromLTRB(
@@ -467,66 +540,17 @@ class _MoviesTabState extends ConsumerState<MoviesTab>
                       ),
                       sliver: SliverList(
                         delegate: SliverChildBuilderDelegate(
-                          (BuildContext context, int index) {
-                            final RadarrMovie m = list[index];
-                            return Padding(
+                          (BuildContext context, int index) => Padding(
                               padding: const EdgeInsets.only(bottom: Insets.md),
-                              child: _MovieBannerCard(
-                                instance: widget.instance,
-                                movie: m,
-                                selected: selection.contains(m.id),
-                                onLongPress: () {
-                                  final isSelected = selection.contains(m.id);
-                                  final notifier = ref.read(
-                                    radarrMoviesSelectionProvider(
-                                      widget.instance,
-                                    ).notifier,
-                                  );
-                                  if (isSelected) {
-                                    notifier.state = selection
-                                        .where((id) => id != m.id)
-                                        .toSet();
-                                  } else {
-                                    notifier.state = {...selection, m.id};
-                                  }
-                                },
-                                onTap: () {
-                                  final isSelected = selection.contains(m.id);
-                                  if (isSelecting) {
-                                    final notifier = ref.read(
-                                      radarrMoviesSelectionProvider(
-                                        widget.instance,
-                                      ).notifier,
-                                    );
-                                    if (isSelected) {
-                                      notifier.state = selection
-                                          .where((id) => id != m.id)
-                                          .toSet();
-                                    } else {
-                                      notifier.state = {...selection, m.id};
-                                    }
-                                  } else {
-                                    Navigator.of(context, rootNavigator: true)
-                                        .push(
-                                      FadePageRoute<void>(
-                                        builder: (BuildContext context) =>
-                                            MovieDetailScreen(
-                                          instance: widget.instance,
-                                          movieId: m.id,
-                                          movie: m,
-                                        ),
-                                      ),
-                                    );
-                                  }
-                                },
-                              ),
-                            );
-                          },
+                              child: bannerFor(list[index]),
+                            ),
                           childCount: list.length,
                         ),
                       ),
                     ),
                 ],
+                  );
+                },
               ),
             );
           },
