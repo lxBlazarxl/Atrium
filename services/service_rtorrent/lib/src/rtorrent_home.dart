@@ -356,6 +356,39 @@ class _RtorrentHomeState extends ConsumerState<RtorrentHome> {
     );
     final bool selecting =
         ref.watch(rtorrentSelectionProvider(widget.instance)).isNotEmpty;
+    // At wide widths (desktop, tablet landscape) the bottom bar becomes a
+    // rail beside the content; below the breakpoint it is unchanged.
+    final bool wide = MediaQuery.sizeOf(context).width >= 1100;
+
+    void selectTab(int i) {
+      setState(() {
+        _tab = i;
+        if (i == 2) _settingsOpened = true;
+      });
+    }
+
+    const List<(IconData, IconData, String)> destinations =
+        <(IconData, IconData, String)>[
+      (Icons.swap_vert, Icons.swap_vert, 'Torrents'),
+      (Icons.history, Icons.history, 'Activity'),
+      (Icons.settings_outlined, Icons.settings, 'Settings'),
+    ];
+
+    final Widget stack = IndexedStack(
+      index: _tab,
+      children: <Widget>[
+        _torrentsBody(torrents),
+        if (_tab == 1)
+          RtorrentActivityTab(instance: widget.instance, onOpen: _openDetail)
+        else
+          const SizedBox.shrink(),
+        if (_settingsOpened)
+          RtorrentSettingsTab(instance: widget.instance)
+        else
+          const SizedBox.shrink(),
+      ],
+    );
+
     return PopScope<Object?>(
       canPop: false,
       onPopInvokedWithResult: (bool didPop, Object? result) {
@@ -386,45 +419,46 @@ class _RtorrentHomeState extends ConsumerState<RtorrentHome> {
                 onLabel: _bulkLabel,
                 onRemove: _bulkRemove,
               )
-            : NavigationBar(
-                selectedIndex: _tab,
-                onDestinationSelected: (int i) => setState(() {
-                  _tab = i;
-                  if (i == 2) _settingsOpened = true;
-                }),
-                destinations: const <NavigationDestination>[
-                  NavigationDestination(
-                    icon: Icon(Icons.swap_vert),
-                    label: 'Torrents',
+            : wide
+                ? null
+                : NavigationBar(
+                    selectedIndex: _tab,
+                    onDestinationSelected: selectTab,
+                    destinations: <NavigationDestination>[
+                      for (final (IconData icon, IconData selectedIcon, String label)
+                          in destinations)
+                        NavigationDestination(
+                          icon: Icon(icon),
+                          selectedIcon: Icon(selectedIcon),
+                          label: label,
+                        ),
+                    ],
                   ),
-                  NavigationDestination(
-                    icon: Icon(Icons.history),
-                    label: 'Activity',
-                  ),
-                  NavigationDestination(
-                    icon: Icon(Icons.settings_outlined),
-                    selectedIcon: Icon(Icons.settings),
-                    label: 'Settings',
-                  ),
-                ],
-              ),
         // Torrents stays mounted so its scroll position survives a visit to
         // another tab; Settings stays once opened (it does not poll);
         // Activity is only built while shown, so it never polls offstage.
-        body: IndexedStack(
-          index: _tab,
-          children: <Widget>[
-            _torrentsBody(torrents),
-            if (_tab == 1)
-              RtorrentActivityTab(instance: widget.instance, onOpen: _openDetail)
-            else
-              const SizedBox.shrink(),
-            if (_settingsOpened)
-              RtorrentSettingsTab(instance: widget.instance)
-            else
-              const SizedBox.shrink(),
-          ],
-        ),
+        body: wide
+            ? Row(
+                children: <Widget>[
+                  NavigationRail(
+                    selectedIndex: _tab,
+                    labelType: NavigationRailLabelType.all,
+                    onDestinationSelected: selectTab,
+                    destinations: <NavigationRailDestination>[
+                      for (final (IconData icon, IconData selectedIcon, String label)
+                          in destinations)
+                        NavigationRailDestination(
+                          icon: Icon(icon),
+                          selectedIcon: Icon(selectedIcon),
+                          label: Text(label),
+                        ),
+                    ],
+                  ),
+                  const VerticalDivider(width: 1),
+                  Expanded(child: stack),
+                ],
+              )
+            : stack,
       ),
     );
   }
@@ -478,6 +512,43 @@ class _RtorrentHomeState extends ConsumerState<RtorrentHome> {
     final int total =
         ref.watch(rtorrentRawTorrentsProvider(widget.instance)).value?.length ??
             list.length;
+    Widget rowFor(int i, {required bool standalone}) {
+      final RtorrentTorrent t = list[i];
+      return RtorrentTorrentRow(
+        key: ValueKey<String>(t.hash),
+        torrent: t,
+        position: standalone
+            ? RtorrentRowPosition.only
+            : rtorrentRowPosition(i, list.length),
+        selecting: selection.isNotEmpty,
+        selected: selection.contains(t.hash),
+        onTap: () => selection.isNotEmpty ? _toggle(t) : _openDetail(t),
+        onLongPress: () => _toggle(t),
+        actions: RtorrentRowActions(
+          onStartStop: () => _run(
+            (RtorrentApi api) => t.state == 0 ? api.start(t.hash) : api.stop(t.hash),
+          ),
+          onClose: () => _run((RtorrentApi api) => api.close(t.hash)),
+          onRemove: () => _confirmRemove(t),
+          onRecheck: () => _run((RtorrentApi api) => api.recheck(t.hash)),
+          onReannounce: () =>
+              _run((RtorrentApi api) => api.reannounce(t.hash)),
+          onPriority: () => _pickPriority(t),
+          onLabel: () =>
+              runRtorrentLabel(context, ref, widget.instance, t, _run),
+          onSetLocation: () => runRtorrentSetLocation(
+            context,
+            ref,
+            widget.instance,
+            t,
+            _run,
+          ),
+        ),
+      );
+    }
+
+    final bool wide = MediaQuery.sizeOf(context).width >= 1080;
+
     return <Widget>[
       SliverPadding(
         // The same gap above and below the filter row keeps the header
@@ -527,6 +598,24 @@ class _RtorrentHomeState extends ConsumerState<RtorrentHome> {
                   ],
                 ),
         )
+      else if (wide)
+        // At wide widths each row is its own rounded card in a two-column
+        // grid instead of one grouped block stretching edge to edge.
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(Insets.md, 0, Insets.md, 96),
+          sliver: SliverGrid(
+            gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+              maxCrossAxisExtent: 620,
+              crossAxisSpacing: Insets.md,
+              mainAxisSpacing: Insets.md,
+              mainAxisExtent: 118,
+            ),
+            delegate: SliverChildBuilderDelegate(
+              (BuildContext context, int i) => rowFor(i, standalone: true),
+              childCount: list.length,
+            ),
+          ),
+        )
       else
         SliverPadding(
           // Room at the bottom so the last row can scroll clear of the Add
@@ -534,41 +623,8 @@ class _RtorrentHomeState extends ConsumerState<RtorrentHome> {
           padding: const EdgeInsets.fromLTRB(Insets.md, 0, Insets.md, 96),
           sliver: SliverList.builder(
             itemCount: list.length,
-            itemBuilder: (BuildContext context, int i) {
-              final RtorrentTorrent t = list[i];
-              return RtorrentTorrentRow(
-                key: ValueKey<String>(t.hash),
-                torrent: t,
-                position: rtorrentRowPosition(i, list.length),
-                selecting: selection.isNotEmpty,
-                selected: selection.contains(t.hash),
-                onTap: () =>
-                    selection.isNotEmpty ? _toggle(t) : _openDetail(t),
-                onLongPress: () => _toggle(t),
-                actions: RtorrentRowActions(
-                  onStartStop: () => _run(
-                    (RtorrentApi api) =>
-                        t.state == 0 ? api.start(t.hash) : api.stop(t.hash),
-                  ),
-                  onClose: () => _run((RtorrentApi api) => api.close(t.hash)),
-                  onRemove: () => _confirmRemove(t),
-                  onRecheck: () =>
-                      _run((RtorrentApi api) => api.recheck(t.hash)),
-                  onReannounce: () =>
-                      _run((RtorrentApi api) => api.reannounce(t.hash)),
-                  onPriority: () => _pickPriority(t),
-                  onLabel: () =>
-                      runRtorrentLabel(context, ref, widget.instance, t, _run),
-                  onSetLocation: () => runRtorrentSetLocation(
-                    context,
-                    ref,
-                    widget.instance,
-                    t,
-                    _run,
-                  ),
-                ),
-              );
-            },
+            itemBuilder: (BuildContext context, int i) =>
+                rowFor(i, standalone: false),
           ),
         ),
     ];
