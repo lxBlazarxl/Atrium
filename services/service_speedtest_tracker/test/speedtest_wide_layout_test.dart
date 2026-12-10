@@ -44,11 +44,13 @@ void main() {
             instance: _instance,
             page: 1,
             pageSize: 25,
-          )).overrideWith((Ref ref) async => SpeedtestResultsPage(
-            results: <SpeedtestResult>[_result],
-            page: 1,
-            hasMore: false,
-          )),
+          ),).overrideWith(
+            (Ref ref) async => SpeedtestResultsPage(
+              results: <SpeedtestResult>[_result],
+              page: 1,
+              hasMore: false,
+            ),
+          ),
         ],
         child: const MaterialApp(
           home: Scaffold(body: SpeedtestTrackerHome(instance: _instance)),
