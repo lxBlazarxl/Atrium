@@ -18,12 +18,17 @@ class SabnzbdHome extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // At wide widths the tab bar hugs the left edge at its natural width
+    // instead of stretching three tabs across the whole window.
+    final bool wide = MediaQuery.sizeOf(context).width >= 1100;
     return DefaultTabController(
       length: 3,
       child: Column(
         children: <Widget>[
-          const TabBar(
-            tabs: <Widget>[
+          TabBar(
+            isScrollable: wide,
+            tabAlignment: wide ? TabAlignment.start : null,
+            tabs: const <Widget>[
               Tab(text: 'Queue', icon: Icon(Icons.download_outlined)),
               Tab(text: 'History', icon: Icon(Icons.history)),
               Tab(text: 'Server', icon: Icon(Icons.dns_outlined)),
@@ -96,22 +101,71 @@ class _QueueTab extends ConsumerWidget {
         messageText: 'Last updated at %T',
       ),
       onRefresh: () async => ref.invalidate(sabQueueProvider(instance)),
-      child: ListView.builder(
-            padding: Insets.page,
-            itemCount: q.slots.length + 1,
-            itemBuilder: (BuildContext context, int index) {
-              if (index == 0) {
+      child: LayoutBuilder(
+        builder: (BuildContext context, BoxConstraints constraints) {
+          if (constraints.maxWidth < 1080) {
+            return ListView.builder(
+              padding: Insets.page,
+              itemCount: q.slots.length + 1,
+              itemBuilder: (BuildContext context, int index) {
+                if (index == 0) {
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: Insets.md),
+                    child: _QueueSummary(instance: instance, queue: q),
+                  );
+                }
                 return Padding(
-                  padding: const EdgeInsets.only(bottom: Insets.md),
-                  child: _QueueSummary(instance: instance, queue: q),
+                  padding: const EdgeInsets.only(bottom: Insets.sm),
+                  child: _SlotCard(instance: instance, slot: q.slots[index - 1]),
                 );
-              }
-              return Padding(
-                padding: const EdgeInsets.only(bottom: Insets.sm),
-                child: _SlotCard(instance: instance, slot: q.slots[index - 1]),
-              );
-            },
-          ),
+              },
+            );
+          }
+          // Wide: summary full-width on top, slot cards in a two-column
+          // grid below instead of stretching edge to edge.
+          return CustomScrollView(
+            slivers: <Widget>[
+              SliverPadding(
+                padding: EdgeInsets.fromLTRB(
+                  Insets.page.left,
+                  Insets.page.top,
+                  Insets.page.right,
+                  0,
+                ),
+                sliver: SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.only(bottom: Insets.md),
+                    child: _QueueSummary(instance: instance, queue: q),
+                  ),
+                ),
+              ),
+              SliverPadding(
+                padding: EdgeInsets.fromLTRB(
+                  Insets.page.left,
+                  0,
+                  Insets.page.right,
+                  Insets.page.bottom,
+                ),
+                sliver: SliverGrid(
+                  gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                    maxCrossAxisExtent: 620,
+                    crossAxisSpacing: Insets.md,
+                    mainAxisSpacing: Insets.md,
+                    mainAxisExtent: 156,
+                  ),
+                  delegate: SliverChildBuilderDelegate(
+                    (BuildContext context, int index) => _SlotCard(
+                      instance: instance,
+                      slot: q.slots[index],
+                    ),
+                    childCount: q.slots.length,
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
     );
         
           },
@@ -387,13 +441,26 @@ class _HistoryTab extends ConsumerWidget {
         messageText: 'Last updated at %T',
       ),
       onRefresh: () async => ref.invalidate(sabHistoryProvider(instance)),
-      child: ListView.separated(
+      // At wide widths the cards cap at a readable width, centered,
+      // instead of stretching edge to edge. (A grid would need a fixed
+      // extent, but failed downloads carry variable-length messages.)
+      child: LayoutBuilder(
+        builder: (BuildContext context, BoxConstraints constraints) {
+          final double inset = constraints.maxWidth >= 1080
+              ? ((constraints.maxWidth - 900) / 2).clamp(0.0, double.infinity)
+              : 0;
+          return Padding(
+            padding: EdgeInsets.symmetric(horizontal: inset),
+            child: ListView.separated(
             padding: Insets.page,
             itemCount: h.slots.length,
             separatorBuilder: (_, __) => const SizedBox(height: Insets.sm),
             itemBuilder: (BuildContext context, int index) =>
                 _HistoryCard(instance: instance, slot: h.slots[index]),
-          ),
+            ),
+          );
+        },
+      ),
     );
         
           },
@@ -533,7 +600,16 @@ class _ServerTab extends ConsumerWidget {
         ref.invalidate(sabVersionProvider(instance));
         ref.invalidate(sabQueueProvider(instance));
       },
-      child: ListView(
+      // At wide widths the section cards cap at a readable width,
+      // centered, instead of stretching edge to edge.
+      child: LayoutBuilder(
+        builder: (BuildContext context, BoxConstraints constraints) {
+          final double inset = constraints.maxWidth >= 1080
+              ? ((constraints.maxWidth - 900) / 2).clamp(0.0, double.infinity)
+              : 0;
+          return Padding(
+            padding: EdgeInsets.symmetric(horizontal: inset),
+            child: ListView(
         padding: Insets.page,
         children: <Widget>[
           _SectionCard(
@@ -597,6 +673,9 @@ class _ServerTab extends ConsumerWidget {
           ),
           const SizedBox(height: Insets.xl),
         ],
+            ),
+          );
+        },
       ),
     );
   }
