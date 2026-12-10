@@ -191,6 +191,48 @@ class _SeriesTabState extends ConsumerState<SeriesTab>
           value: filtered,
           onRetry: () => ref.invalidate(sonarrSeriesProvider(widget.instance)),
           data: (List<SonarrSeries> list) {
+            Widget bannerFor(SonarrSeries s) {
+              final bool isSelected = selection.contains(s.id);
+              return _SeriesBannerCard(
+                instance: widget.instance,
+                series: s,
+                selected: isSelected,
+                onLongPress: () {
+                  final notifier = ref.read(
+                    sonarrSeriesSelectionProvider(widget.instance).notifier,
+                  );
+                  if (isSelected) {
+                    notifier.state =
+                        selection.where((id) => id != s.id).toSet();
+                  } else {
+                    notifier.state = {...selection, s.id};
+                  }
+                },
+                onTap: () {
+                  if (isSelecting) {
+                    final notifier = ref.read(
+                      sonarrSeriesSelectionProvider(widget.instance).notifier,
+                    );
+                    if (isSelected) {
+                      notifier.state =
+                          selection.where((id) => id != s.id).toSet();
+                    } else {
+                      notifier.state = {...selection, s.id};
+                    }
+                  } else {
+                    Navigator.of(context, rootNavigator: true).push(
+                      FadePageRoute<void>(
+                        builder: (BuildContext context) => SeriesDetailScreen(
+                          instance: widget.instance,
+                          series: s,
+                        ),
+                      ),
+                    );
+                  }
+                },
+              );
+            }
+
             return EasyRefresh(
           header: const ClassicHeader(
             position: IndicatorPosition.locator,
@@ -206,7 +248,10 @@ class _SeriesTabState extends ConsumerState<SeriesTab>
                 ref.invalidate(sonarrSeriesProvider(widget.instance));
                 await ref.read(sonarrSeriesProvider(widget.instance).future);
               },
-              child: CustomScrollView(
+              child: LayoutBuilder(
+                builder: (BuildContext context, BoxConstraints constraints) {
+                  final bool wide = constraints.maxWidth >= 1080;
+                  return CustomScrollView(
                 physics: const AlwaysScrollableScrollPhysics(),
                 controller: _scrollController,
                 slivers: <Widget>[
@@ -459,6 +504,33 @@ class _SeriesTabState extends ConsumerState<SeriesTab>
                         ),
                       ),
                     )
+                  else if (wide)
+                    // List mode at wide widths: the same banner cards in two
+                    // columns (banner height is fixed at 120), instead of
+                    // stretching edge to edge. Grid mode above already
+                    // expands to fill the width.
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(
+                        Insets.md,
+                        Insets.md,
+                        Insets.md,
+                        80.0,
+                      ),
+                      sliver: SliverGrid(
+                        gridDelegate:
+                            const SliverGridDelegateWithMaxCrossAxisExtent(
+                          maxCrossAxisExtent: 620,
+                          crossAxisSpacing: Insets.md,
+                          mainAxisSpacing: Insets.md,
+                          mainAxisExtent: 120,
+                        ),
+                        delegate: SliverChildBuilderDelegate(
+                          (BuildContext context, int index) =>
+                              bannerFor(list[index]),
+                          childCount: list.length,
+                        ),
+                      ),
+                    )
                   else
                     SliverPadding(
                       padding: const EdgeInsets.fromLTRB(
@@ -469,65 +541,17 @@ class _SeriesTabState extends ConsumerState<SeriesTab>
                       ),
                       sliver: SliverList(
                         delegate: SliverChildBuilderDelegate(
-                          (BuildContext context, int index) {
-                            final SonarrSeries s = list[index];
-                            return Padding(
+                          (BuildContext context, int index) => Padding(
                               padding: const EdgeInsets.only(bottom: Insets.md),
-                              child: _SeriesBannerCard(
-                                instance: widget.instance,
-                                series: s,
-                                selected: selection.contains(s.id),
-                                onLongPress: () {
-                                  final isSelected = selection.contains(s.id);
-                                  final notifier = ref.read(
-                                    sonarrSeriesSelectionProvider(
-                                      widget.instance,
-                                    ).notifier,
-                                  );
-                                  if (isSelected) {
-                                    notifier.state = selection
-                                        .where((id) => id != s.id)
-                                        .toSet();
-                                  } else {
-                                    notifier.state = {...selection, s.id};
-                                  }
-                                },
-                                onTap: () {
-                                  final isSelected = selection.contains(s.id);
-                                  if (isSelecting) {
-                                    final notifier = ref.read(
-                                      sonarrSeriesSelectionProvider(
-                                        widget.instance,
-                                      ).notifier,
-                                    );
-                                    if (isSelected) {
-                                      notifier.state = selection
-                                          .where((id) => id != s.id)
-                                          .toSet();
-                                    } else {
-                                      notifier.state = {...selection, s.id};
-                                    }
-                                  } else {
-                                    Navigator.of(context, rootNavigator: true)
-                                        .push(
-                                      FadePageRoute<void>(
-                                        builder: (BuildContext context) =>
-                                            SeriesDetailScreen(
-                                          instance: widget.instance,
-                                          series: s,
-                                        ),
-                                      ),
-                                    );
-                                  }
-                                },
-                              ),
-                            );
-                          },
+                              child: bannerFor(list[index]),
+                            ),
                           childCount: list.length,
                         ),
                       ),
                     ),
                 ],
+                  );
+                },
               ),
             );
           },
