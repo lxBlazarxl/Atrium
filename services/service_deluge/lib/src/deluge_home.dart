@@ -128,72 +128,131 @@ class _DelugeHomeState extends ConsumerState<DelugeHome> {
         value: torrents,
         onRetry: _refresh,
         data: (List<DelugeTorrent> list) {
+          Widget rowFor(DelugeTorrent t) => _TorrentRow(
+                torrent: t,
+                onTap: () => _openDetail(t),
+                onPauseResume: () => _run(
+                  (DelugeClient c) => t.isPaused
+                      ? c.resume(<String>[t.id])
+                      : c.pause(<String>[t.id]),
+                ),
+                onRemove: () => _confirmRemove(t),
+                onRecheck: () =>
+                    _run((DelugeClient c) => c.recheck(<String>[t.id])),
+                onReannounce: () => _run(
+                  (DelugeClient c) => c.reannounce(<String>[t.id]),
+                ),
+                onQueueTop: () =>
+                    _run((DelugeClient c) => c.queueTop(<String>[t.id])),
+                onQueueUp: () =>
+                    _run((DelugeClient c) => c.queueUp(<String>[t.id])),
+                onQueueDown: () => _run(
+                  (DelugeClient c) => c.queueDown(<String>[t.id]),
+                ),
+                onQueueBottom: () => _run(
+                  (DelugeClient c) => c.queueBottom(<String>[t.id]),
+                ),
+              );
+
+          final Widget header = Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              _SessionSummary(
+                instance: widget.instance,
+                onTogglePause: (bool paused) => _run(
+                  (DelugeClient c) => c.setSessionPaused(paused: paused),
+                ),
+                onSetDownLimit: (double kib) => _run(
+                  (DelugeClient c) => c.setSpeedLimits(downloadKib: kib),
+                ),
+                onSetUpLimit: (double kib) => _run(
+                  (DelugeClient c) => c.setSpeedLimits(uploadKib: kib),
+                ),
+              ),
+              const SizedBox(height: Insets.md),
+              _FilterBar(instance: widget.instance),
+              const SizedBox(height: Insets.sm),
+            ],
+          );
+
+          final Widget empty = Padding(
+            padding: const EdgeInsets.only(top: Insets.xl),
+            child: EmptyView(
+              icon: Icons.download_done_outlined,
+              title: 'No torrents',
+              message: filtered
+                  ? 'Nothing matches this filter.'
+                  : 'Add one with the + button.',
+            ),
+          );
+
           return EasyRefresh(
             header: const ClassicHeader(),
             onRefresh: () async => _refresh(),
-            child: ListView(
-              // Extra bottom inset so the add button never covers the last row.
-              padding: const EdgeInsets.fromLTRB(
-                Insets.lg,
-                Insets.lg,
-                Insets.lg,
-                80,
-              ),
-              children: <Widget>[
-                _SessionSummary(
-                  instance: widget.instance,
-                  onTogglePause: (bool paused) => _run(
-                    (DelugeClient c) => c.setSessionPaused(paused: paused),
-                  ),
-                  onSetDownLimit: (double kib) => _run(
-                    (DelugeClient c) => c.setSpeedLimits(downloadKib: kib),
-                  ),
-                  onSetUpLimit: (double kib) => _run(
-                    (DelugeClient c) => c.setSpeedLimits(uploadKib: kib),
-                  ),
-                ),
-                const SizedBox(height: Insets.md),
-                _FilterBar(instance: widget.instance),
-                const SizedBox(height: Insets.sm),
-                if (list.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: Insets.xl),
-                    child: EmptyView(
-                      icon: Icons.download_done_outlined,
-                      title: 'No torrents',
-                      message: filtered
-                          ? 'Nothing matches this filter.'
-                          : 'Add one with the + button.',
+            // At wide widths (desktop, tablet landscape) the single-column
+            // phone list stretches edge to edge; lay the same rows out in a
+            // two-column grid instead. Below the breakpoint the list is
+            // unchanged.
+            child: LayoutBuilder(
+              builder: (BuildContext context, BoxConstraints constraints) {
+                final bool wide = constraints.maxWidth >= 1080;
+                if (list.isEmpty || !wide) {
+                  return ListView(
+                    // Extra bottom inset so the add button never covers the
+                    // last row.
+                    padding: const EdgeInsets.fromLTRB(
+                      Insets.lg,
+                      Insets.lg,
+                      Insets.lg,
+                      80,
                     ),
-                  )
-                else
-                  for (final DelugeTorrent t in list)
-                    _TorrentRow(
-                      torrent: t,
-                      onTap: () => _openDetail(t),
-                      onPauseResume: () => _run(
-                        (DelugeClient c) => t.isPaused
-                            ? c.resume(<String>[t.id])
-                            : c.pause(<String>[t.id]),
+                    children: <Widget>[
+                      header,
+                      if (list.isEmpty)
+                        empty
+                      else
+                        for (final DelugeTorrent t in list) rowFor(t),
+                    ],
+                  );
+                }
+                return CustomScrollView(
+                  slivers: <Widget>[
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(
+                        Insets.lg,
+                        Insets.lg,
+                        Insets.lg,
+                        0,
                       ),
-                      onRemove: () => _confirmRemove(t),
-                      onRecheck: () =>
-                          _run((DelugeClient c) => c.recheck(<String>[t.id])),
-                      onReannounce: () => _run(
-                        (DelugeClient c) => c.reannounce(<String>[t.id]),
+                      sliver: SliverToBoxAdapter(child: header),
+                    ),
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(
+                        Insets.lg,
+                        Insets.sm,
+                        Insets.lg,
+                        80,
                       ),
-                      onQueueTop: () =>
-                          _run((DelugeClient c) => c.queueTop(<String>[t.id])),
-                      onQueueUp: () =>
-                          _run((DelugeClient c) => c.queueUp(<String>[t.id])),
-                      onQueueDown: () => _run(
-                        (DelugeClient c) => c.queueDown(<String>[t.id]),
-                      ),
-                      onQueueBottom: () => _run(
-                        (DelugeClient c) => c.queueBottom(<String>[t.id]),
+                      sliver: SliverGrid(
+                        gridDelegate:
+                            const SliverGridDelegateWithMaxCrossAxisExtent(
+                          maxCrossAxisExtent: 620,
+                          crossAxisSpacing: Insets.md,
+                          mainAxisSpacing: Insets.sm,
+                          // Row content height at default text scale, with
+                          // headroom for the two-line title.
+                          mainAxisExtent: 212,
+                        ),
+                        delegate: SliverChildBuilderDelegate(
+                          (BuildContext context, int index) =>
+                              rowFor(list[index]),
+                          childCount: list.length,
+                        ),
                       ),
                     ),
-              ],
+                  ],
+                );
+              },
             ),
           );
         },
