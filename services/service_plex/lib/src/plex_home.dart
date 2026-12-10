@@ -434,10 +434,17 @@ class _FeaturedHero extends ConsumerWidget {
     final bool resume = item.viewOffset != null && item.viewOffset! > 0;
     final String meta = _metaLine(item);
 
-    return Padding(
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        // The banner grows with the available width on desktop/tablet
+        // landscape (capped so it stays a banner, not a billboard); on a
+        // phone it keeps the original 230dp height.
+        final double heroHeight =
+            (constraints.maxWidth * 0.32).clamp(230.0, 420.0);
+        return Padding(
       padding: const EdgeInsets.fromLTRB(Insets.lg, 0, Insets.lg, Insets.lg),
       child: SizedBox(
-        height: 230,
+        height: heroHeight,
         child: ClipRRect(
           borderRadius: BorderRadius.circular(24),
           child: Stack(
@@ -509,6 +516,8 @@ class _FeaturedHero extends ConsumerWidget {
           ),
         ),
       ),
+        );
+      },
     );
   }
 
