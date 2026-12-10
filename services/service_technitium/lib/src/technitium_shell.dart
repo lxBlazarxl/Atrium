@@ -62,6 +62,31 @@ class _TechnitiumShellState extends ConsumerState<TechnitiumShell> {
     final int tab = ref.watch(technitiumTabProvider(_instance));
     _shown.add(tab);
 
+    // At wide widths (desktop, tablet landscape) the bottom bar becomes a
+    // rail beside the content, and the tab content caps at a centered
+    // readable width; below the breakpoint it is unchanged.
+    final bool wide = MediaQuery.sizeOf(context).width >= 1100;
+
+    const List<(IconData, IconData, String)> destinations =
+        <(IconData, IconData, String)>[
+      (Icons.dashboard_outlined, Icons.dashboard_rounded, 'Overview'),
+      (Icons.receipt_long_outlined, Icons.receipt_long_rounded, 'Query log'),
+      (Icons.shield_outlined, Icons.shield_rounded, 'Filtering'),
+      (Icons.dns_outlined, Icons.dns_rounded, 'Zones'),
+      (Icons.settings_outlined, Icons.settings_rounded, 'Settings'),
+    ];
+
+    final Widget stack = IndexedStack(
+      index: tab,
+      children: <Widget>[
+        TechnitiumOverviewTab(instance: _instance, now: widget.now),
+        _tab(_queryLog, tab, TechnitiumQueryLogTab(instance: _instance)),
+        _tab(_filtering, tab, TechnitiumFilteringTab(instance: _instance)),
+        _tab(_zones, tab, TechnitiumZonesTab(instance: _instance)),
+        _tab(_settings, tab, TechnitiumSettingsTab(instance: _instance)),
+      ],
+    );
+
     return PopScope<Object?>(
       canPop: false,
       onPopInvokedWithResult: (bool didPop, Object? result) {
@@ -104,46 +129,55 @@ class _TechnitiumShellState extends ConsumerState<TechnitiumShell> {
             ],
           ),
         ),
-        body: IndexedStack(
-          index: tab,
-          children: <Widget>[
-            TechnitiumOverviewTab(instance: _instance, now: widget.now),
-            _tab(_queryLog, tab, TechnitiumQueryLogTab(instance: _instance)),
-            _tab(_filtering, tab, TechnitiumFilteringTab(instance: _instance)),
-            _tab(_zones, tab, TechnitiumZonesTab(instance: _instance)),
-            _tab(_settings, tab, TechnitiumSettingsTab(instance: _instance)),
-          ],
-        ),
-        bottomNavigationBar: AtriumBottomNav(
+        body: wide
+            ? Row(
+                children: <Widget>[
+                  NavigationRail(
+                    selectedIndex: tab,
+                    labelType: NavigationRailLabelType.all,
+                    onDestinationSelected: _show,
+                    destinations: <NavigationRailDestination>[
+                      for (final (IconData icon, IconData selectedIcon, String label)
+                          in destinations)
+                        NavigationRailDestination(
+                          icon: Icon(icon),
+                          selectedIcon: Icon(selectedIcon),
+                          label: Text(label),
+                        ),
+                    ],
+                  ),
+                  const VerticalDivider(width: 1),
+                  Expanded(
+                    child: LayoutBuilder(
+                      builder: (BuildContext context,
+                          BoxConstraints constraints,) {
+                        final double inset =
+                            ((constraints.maxWidth - 1100) / 2)
+                                .clamp(0.0, double.infinity);
+                        return Padding(
+                          padding: EdgeInsets.symmetric(horizontal: inset),
+                          child: stack,
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              )
+            : stack,
+        bottomNavigationBar: wide
+            ? null
+            : AtriumBottomNav(
           visible: true,
           selectedIndex: tab,
           onDestinationSelected: _show,
-          destinations: const <NavigationDestination>[
-            NavigationDestination(
-              icon: Icon(Icons.dashboard_outlined),
-              selectedIcon: Icon(Icons.dashboard_rounded),
-              label: 'Overview',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.receipt_long_outlined),
-              selectedIcon: Icon(Icons.receipt_long_rounded),
-              label: 'Query log',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.shield_outlined),
-              selectedIcon: Icon(Icons.shield_rounded),
-              label: 'Filtering',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.dns_outlined),
-              selectedIcon: Icon(Icons.dns_rounded),
-              label: 'Zones',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.settings_outlined),
-              selectedIcon: Icon(Icons.settings_rounded),
-              label: 'Settings',
-            ),
+          destinations: <NavigationDestination>[
+            for (final (IconData icon, IconData selectedIcon, String label)
+                in destinations)
+              NavigationDestination(
+                icon: Icon(icon),
+                selectedIcon: Icon(selectedIcon),
+                label: label,
+              ),
           ],
         ),
       ),
