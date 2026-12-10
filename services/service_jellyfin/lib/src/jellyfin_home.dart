@@ -1744,6 +1744,39 @@ class _SessionCardState extends State<_SessionCard> {
   }
 }
 
+/// List-mode sliver for library items. At wide widths the banner cards
+/// (fixed height 142, plus their 8dp bottom margin) lay out in a
+/// two-column grid instead of stretching edge to edge; grid view mode
+/// above already expands to fill the width on its own.
+Widget _jellyfinListSliver(
+  bool wide,
+  List<JellyfinItem> items,
+  Widget Function(BuildContext, int, JellyfinItem) itemBuilder,
+) {
+  if (!wide) {
+    return SliverList(
+      delegate: SliverChildBuilderDelegate(
+        (BuildContext context, int index) =>
+            itemBuilder(context, index, items[index]),
+        childCount: items.length,
+      ),
+    );
+  }
+  return SliverGrid(
+    gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+      maxCrossAxisExtent: 620,
+      crossAxisSpacing: Insets.md,
+      mainAxisSpacing: Insets.md,
+      mainAxisExtent: 152,
+    ),
+    delegate: SliverChildBuilderDelegate(
+      (BuildContext context, int index) =>
+          itemBuilder(context, index, items[index]),
+      childCount: items.length,
+    ),
+  );
+}
+
 Widget _buildJellyfinGridOrList(
   BuildContext context,
   List<JellyfinItem> list,
@@ -1761,6 +1794,7 @@ Widget _buildJellyfinGridOrList(
   final bool showSections =
       albums.isNotEmpty && playlists.isNotEmpty && others.isEmpty;
   final ThemeData theme = Theme.of(context);
+  final bool wide = MediaQuery.sizeOf(context).width >= 1080;
 
   if (showSections) {
     return CustomScrollView(
@@ -1785,13 +1819,7 @@ Widget _buildJellyfinGridOrList(
         SliverPadding(
           padding: const EdgeInsets.symmetric(horizontal: Insets.lg),
           sliver: viewMode == JellyfinViewMode.list
-              ? SliverList(
-                  delegate: SliverChildBuilderDelegate(
-                    (BuildContext context, int index) =>
-                        itemBuilder(context, index, albums[index]),
-                    childCount: albums.length,
-                  ),
-                )
+              ? _jellyfinListSliver(wide, albums, itemBuilder)
               : SliverMasonryGrid.extent(
                   maxCrossAxisExtent: 140.0,
                   crossAxisSpacing: Insets.md,
@@ -1820,13 +1848,7 @@ Widget _buildJellyfinGridOrList(
           padding: const EdgeInsets.symmetric(horizontal: Insets.lg)
               .copyWith(bottom: Insets.lg),
           sliver: viewMode == JellyfinViewMode.list
-              ? SliverList(
-                  delegate: SliverChildBuilderDelegate(
-                    (BuildContext context, int index) =>
-                        itemBuilder(context, index, playlists[index]),
-                    childCount: playlists.length,
-                  ),
-                )
+              ? _jellyfinListSliver(wide, playlists, itemBuilder)
               : SliverMasonryGrid.extent(
                   maxCrossAxisExtent: 140.0,
                   crossAxisSpacing: Insets.md,
@@ -1847,13 +1869,7 @@ Widget _buildJellyfinGridOrList(
       SliverPadding(
         padding: Insets.page,
         sliver: viewMode == JellyfinViewMode.list
-            ? SliverList(
-                delegate: SliverChildBuilderDelegate(
-                  (BuildContext context, int index) =>
-                      itemBuilder(context, index, list[index]),
-                  childCount: list.length,
-                ),
-              )
+            ? _jellyfinListSliver(wide, list, itemBuilder)
             : SliverMasonryGrid.extent(
                 maxCrossAxisExtent: 140.0,
                 crossAxisSpacing: Insets.md,
