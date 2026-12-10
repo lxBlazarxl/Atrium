@@ -107,15 +107,12 @@ class _ActivityTab extends ConsumerWidget {
         messageText: 'Last updated at %T',
       ),
       onRefresh: () async => ref.invalidate(tautulliActivityProvider(instance)),
-      child: ListView.builder(
-            padding: Insets.page,
-            itemCount: a.sessions.length + 1,
-            itemBuilder: (BuildContext context, int index) {
-              if (index == 0) {
-                return _ActivitySummary(activity: a);
-              }
-              final TautulliSession s = a.sessions[index - 1];
-              return _SessionCard(
+      // At wide widths the session cards (fixed 180dp tall) lay out in a
+      // two-column grid under the summary instead of stretching edge to
+      // edge in one column.
+      child: LayoutBuilder(
+        builder: (BuildContext context, BoxConstraints constraints) {
+          Widget cardFor(TautulliSession s) => _SessionCard(
                 session: s,
                 backdropUrl: api?.imageUrl(
                   s.art,
@@ -126,8 +123,51 @@ class _ActivityTab extends ConsumerWidget {
                 avatarUrl: api?.imageUrl(s.userThumb, fallback: 'art'),
                 onTap: () => _showSession(context, s),
               );
+          if (constraints.maxWidth >= 1080) {
+            return CustomScrollView(
+              slivers: <Widget>[
+                SliverPadding(
+                  padding: EdgeInsets.fromLTRB(
+                    Insets.page.left,
+                    Insets.page.top,
+                    Insets.page.right,
+                    0,
+                  ),
+                  sliver: SliverToBoxAdapter(
+                    child: _ActivitySummary(activity: a),
+                  ),
+                ),
+                SliverPadding(
+                  padding: Insets.page,
+                  sliver: SliverGrid(
+                    gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                      maxCrossAxisExtent: 620,
+                      crossAxisSpacing: Insets.md,
+                      mainAxisSpacing: Insets.md,
+                      mainAxisExtent: 196,
+                    ),
+                    delegate: SliverChildBuilderDelegate(
+                      (BuildContext context, int index) =>
+                          cardFor(a.sessions[index]),
+                      childCount: a.sessions.length,
+                    ),
+                  ),
+                ),
+              ],
+            );
+          }
+          return ListView.builder(
+            padding: Insets.page,
+            itemCount: a.sessions.length + 1,
+            itemBuilder: (BuildContext context, int index) {
+              if (index == 0) {
+                return _ActivitySummary(activity: a);
+              }
+              return cardFor(a.sessions[index - 1]);
             },
-          ),
+          );
+        },
+      ),
     );
         
           },
@@ -779,7 +819,45 @@ class _HistoryTab extends ConsumerWidget {
         messageText: 'Last updated at %T',
       ),
       onRefresh: () async => ref.invalidate(tautulliHistoryProvider(instance)),
-      child: ListView.builder(
+      child: LayoutBuilder(
+        builder: (BuildContext context, BoxConstraints constraints) {
+          Widget tile(int index) {
+            final TautulliHistoryRecord r = page.records[index];
+            return _HistoryTile(
+              record: r,
+              posterUrl: api?.imageUrl(r.posterThumb),
+              avatarUrl: api?.imageUrl(r.userThumb, fallback: 'art'),
+            );
+          }
+
+          if (constraints.maxWidth >= 1080) {
+            return GridView.builder(
+              padding: Insets.page,
+              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                maxCrossAxisExtent: 620,
+                crossAxisSpacing: Insets.sm,
+                mainAxisSpacing: Insets.sm,
+                mainAxisExtent: 108,
+              ),
+              itemCount: page.records.length + 1,
+              itemBuilder: (BuildContext context, int index) {
+                if (index == 0) {
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: Insets.sm),
+                    child: Text(
+                      '${page.recordsTotal} plays total • showing latest '
+                      '${page.records.length}',
+                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                            color: Theme.of(context).colorScheme.outline,
+                          ),
+                    ),
+                  );
+                }
+                return tile(index - 1);
+              },
+            );
+          }
+          return ListView.builder(
             padding: Insets.page,
             itemCount: page.records.length + 1,
             itemBuilder: (BuildContext context, int index) {
@@ -795,14 +873,11 @@ class _HistoryTab extends ConsumerWidget {
                   ),
                 );
               }
-              final TautulliHistoryRecord r = page.records[index - 1];
-              return _HistoryTile(
-                record: r,
-                posterUrl: api?.imageUrl(r.posterThumb),
-                avatarUrl: api?.imageUrl(r.userThumb, fallback: 'art'),
-              );
+              return tile(index - 1);
             },
-          ),
+          );
+        },
+      ),
     );
         
           },
@@ -963,12 +1038,24 @@ class _StatsTab extends ConsumerWidget {
       ),
       onRefresh: () async =>
           ref.invalidate(tautulliHomeStatsProvider(instance)),
-      child: ListView.builder(
-            padding: Insets.page,
-            itemCount: sections.length,
-            itemBuilder: (BuildContext context, int index) =>
-                _StatSection(stat: sections[index], api: api),
-          ),
+      // At wide widths the stat sections cap at a centered readable
+      // width instead of stretching bars edge to edge.
+      child: LayoutBuilder(
+        builder: (BuildContext context, BoxConstraints constraints) {
+          final double inset = constraints.maxWidth >= 1080
+              ? ((constraints.maxWidth - 1100) / 2).clamp(0.0, double.infinity)
+              : 0;
+          return Padding(
+            padding: EdgeInsets.symmetric(horizontal: inset),
+            child: ListView.builder(
+              padding: Insets.page,
+              itemCount: sections.length,
+              itemBuilder: (BuildContext context, int index) =>
+                  _StatSection(stat: sections[index], api: api),
+            ),
+          );
+        },
+      ),
     );
         
           },
@@ -1198,17 +1285,38 @@ class _UsersTab extends ConsumerWidget {
         messageText: 'Last updated at %T',
       ),
       onRefresh: () async => ref.invalidate(tautulliUsersProvider(instance)),
-      child: ListView.builder(
+      // At wide widths the user tiles lay out in a two-column grid
+      // instead of stretching edge to edge in one column.
+      child: LayoutBuilder(
+        builder: (BuildContext context, BoxConstraints constraints) {
+          Widget tile(int index) {
+            final TautulliUser u = list[index];
+            return _UserTile(
+              user: u,
+              avatarUrl: api?.imageUrl(u.userThumb, fallback: 'art'),
+            );
+          }
+
+          if (constraints.maxWidth >= 1080) {
+            return GridView.builder(
+              padding: Insets.page,
+              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                maxCrossAxisExtent: 620,
+                crossAxisSpacing: Insets.sm,
+                mainAxisSpacing: Insets.sm,
+                mainAxisExtent: 116,
+              ),
+              itemCount: list.length,
+              itemBuilder: (BuildContext context, int index) => tile(index),
+            );
+          }
+          return ListView.builder(
             padding: Insets.page,
             itemCount: list.length,
-            itemBuilder: (BuildContext context, int index) {
-              final TautulliUser u = list[index];
-              return _UserTile(
-                user: u,
-                avatarUrl: api?.imageUrl(u.userThumb, fallback: 'art'),
-              );
-            },
-          ),
+            itemBuilder: (BuildContext context, int index) => tile(index),
+          );
+        },
+      ),
     );
         
           },
