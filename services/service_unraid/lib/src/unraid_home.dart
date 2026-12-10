@@ -35,6 +35,24 @@ class UnraidHome extends ConsumerWidget {
       UnraidVmsTab(instance: instance),
     ];
 
+    // At wide widths (desktop, tablet landscape) the bottom bar becomes a
+    // rail beside the content, and the tab content caps at a centered
+    // readable width; below the breakpoint it is unchanged.
+    final bool wide = MediaQuery.sizeOf(context).width >= 1100;
+
+    void selectTab(int next) =>
+        ref.read(tabIndexProvider(instance).notifier).state = next;
+
+    const List<(IconData, IconData, String)> destinations =
+        <(IconData, IconData, String)>[
+      (Icons.dns_outlined, Icons.dns, 'Array'),
+      (Icons.speed_outlined, Icons.speed, 'System'),
+      (Icons.inventory_2_outlined, Icons.inventory_2, 'Docker'),
+      (Icons.desktop_windows_outlined, Icons.desktop_windows, 'VMs'),
+    ];
+
+    final Widget stack = IndexedStack(index: index, children: tabs);
+
     return PopScope(
       // Back returns to the first tab before it leaves the screen, so a stray
       // press does not throw away where you were.
@@ -64,36 +82,58 @@ class UnraidHome extends ConsumerWidget {
             _onScroll(ref, notification);
             return false;
           },
-          child: IndexedStack(index: index, children: tabs),
+          child: wide
+              ? Row(
+                  children: <Widget>[
+                    NavigationRail(
+                      selectedIndex: index,
+                      labelType: NavigationRailLabelType.all,
+                      onDestinationSelected: selectTab,
+                      destinations: <NavigationRailDestination>[
+                        for (final (IconData icon, IconData selectedIcon, String label)
+                            in destinations)
+                          NavigationRailDestination(
+                            icon: Icon(icon),
+                            selectedIcon: Icon(selectedIcon),
+                            label: Text(label),
+                          ),
+                      ],
+                    ),
+                    const VerticalDivider(width: 1),
+                    Expanded(
+                      child: LayoutBuilder(
+                        builder: (BuildContext context,
+                            BoxConstraints constraints,) {
+                          final double inset =
+                              ((constraints.maxWidth - 1100) / 2)
+                                  .clamp(0.0, double.infinity);
+                          return Padding(
+                            padding: EdgeInsets.symmetric(horizontal: inset),
+                            child: stack,
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                )
+              : stack,
         ),
-        bottomNavigationBar: AtriumBottomNav(
-          visible: navVisible,
-          selectedIndex: index,
-          onDestinationSelected: (int next) =>
-              ref.read(tabIndexProvider(instance).notifier).state = next,
-          destinations: const <NavigationDestination>[
-            NavigationDestination(
-              icon: Icon(Icons.dns_outlined),
-              selectedIcon: Icon(Icons.dns),
-              label: 'Array',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.speed_outlined),
-              selectedIcon: Icon(Icons.speed),
-              label: 'System',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.inventory_2_outlined),
-              selectedIcon: Icon(Icons.inventory_2),
-              label: 'Docker',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.desktop_windows_outlined),
-              selectedIcon: Icon(Icons.desktop_windows),
-              label: 'VMs',
-            ),
-          ],
-        ),
+        bottomNavigationBar: wide
+            ? null
+            : AtriumBottomNav(
+                visible: navVisible,
+                selectedIndex: index,
+                onDestinationSelected: selectTab,
+                destinations: <NavigationDestination>[
+                  for (final (IconData icon, IconData selectedIcon, String label)
+                      in destinations)
+                    NavigationDestination(
+                      icon: Icon(icon),
+                      selectedIcon: Icon(selectedIcon),
+                      label: label,
+                    ),
+                ],
+              ),
       ),
     );
   }
