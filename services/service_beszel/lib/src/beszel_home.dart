@@ -2,8 +2,10 @@ import 'package:core_models/core_models.dart';
 import 'package:core_ui/core_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
 
 import 'beszel_providers.dart';
+import 'models/beszel_system.dart';
 import 'screens/beszel_system_detail_screen.dart';
 import 'widgets/beszel_system_card.dart';
 
@@ -74,27 +76,25 @@ class BeszelHome extends ConsumerWidget {
                   Insets.md,
                   Insets.xxl,
                 ),
-                sliver: SliverList(
-                  delegate: SliverChildBuilderDelegate(
-                    (BuildContext context, int index) {
-                      final system = systems[index];
-                      return InkWell(
-                        onTap: () => pushScreen<void>(
-                          context,
-                          BeszelSystemDetailScreen(
-                            instance: instance,
-                            system: system,
-                          ),
+                // At wide widths the system cards (variable heights: the
+                // stat grid gains rows for GPU/temp/battery) lay out in a
+                // masonry grid instead of one stretched column.
+                sliver: MediaQuery.sizeOf(context).width >= 1080
+                    ? SliverMasonryGrid.extent(
+                        maxCrossAxisExtent: 620,
+                        crossAxisSpacing: Insets.md,
+                        mainAxisSpacing: Insets.md,
+                        childCount: systems.length,
+                        itemBuilder: (BuildContext context, int index) =>
+                            _cardAt(context, systems[index]),
+                      )
+                    : SliverList(
+                        delegate: SliverChildBuilderDelegate(
+                          (BuildContext context, int index) =>
+                              _cardAt(context, systems[index]),
+                          childCount: systems.length,
                         ),
-                        child: BeszelSystemCard(
-                          instance: instance,
-                          system: system,
-                        ),
-                      );
-                    },
-                    childCount: systems.length,
-                  ),
-                ),
+                      ),
               ),
               const SliverToBoxAdapter(
                 child: SizedBox(height: Insets.xl),
@@ -105,6 +105,19 @@ class BeszelHome extends ConsumerWidget {
       },
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (e, st) => Center(child: Text('Error: $e')),
+    );
+  }
+
+  Widget _cardAt(BuildContext context, BeszelSystem system) {
+    return InkWell(
+      onTap: () => pushScreen<void>(
+        context,
+        BeszelSystemDetailScreen(
+          instance: instance,
+          system: system,
+        ),
+      ),
+      child: BeszelSystemCard(instance: instance, system: system),
     );
   }
 }
