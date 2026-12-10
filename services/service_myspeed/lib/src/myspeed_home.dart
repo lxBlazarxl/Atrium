@@ -41,6 +41,25 @@ class _MySpeedHomeState extends ConsumerState<MySpeedHome> {
       MySpeedConfigTab(instance: widget.instance),
     ];
 
+    // At wide widths (desktop, tablet landscape) the bottom bar becomes a
+    // rail beside the content, and the tab content caps at a centered
+    // readable width; below the breakpoint it is unchanged.
+    final bool wide = MediaQuery.sizeOf(context).width >= 1100;
+
+    void selectTab(int index) {
+      ref.read(myspeedActiveTabBarIndexProvider(widget.instance).notifier).state =
+          index;
+    }
+
+    const List<(IconData, IconData, String)> destinations =
+        <(IconData, IconData, String)>[
+      (Icons.speed_outlined, Icons.speed, 'Status'),
+      (Icons.history_outlined, Icons.history, 'History'),
+      (Icons.settings_outlined, Icons.settings, 'Config'),
+    ];
+
+    final Widget stack = IndexedStack(index: currentIndex, children: tabs);
+
     return PopScope<Object?>(
       canPop: false,
       onPopInvokedWithResult: (bool didPop, Object? result) {
@@ -88,33 +107,56 @@ class _MySpeedHomeState extends ConsumerState<MySpeedHome> {
             ],
           ),
         ),
-        body: IndexedStack(
-          index: currentIndex,
-          children: tabs,
-        ),
-        bottomNavigationBar: NavigationBar(
-          selectedIndex: currentIndex,
-          onDestinationSelected: (int index) {
-            ref.read(myspeedActiveTabBarIndexProvider(widget.instance).notifier).state = index;
-          },
-          destinations: const <NavigationDestination>[
-            NavigationDestination(
-              icon: Icon(Icons.speed_outlined),
-              selectedIcon: Icon(Icons.speed),
-              label: 'Status',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.history_outlined),
-              selectedIcon: Icon(Icons.history),
-              label: 'History',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.settings_outlined),
-              selectedIcon: Icon(Icons.settings),
-              label: 'Config',
-            ),
-          ],
-        ),
+        body: wide
+            ? Row(
+                children: <Widget>[
+                  NavigationRail(
+                    selectedIndex: currentIndex,
+                    labelType: NavigationRailLabelType.all,
+                    onDestinationSelected: selectTab,
+                    destinations: <NavigationRailDestination>[
+                      for (final (IconData icon, IconData selectedIcon, String label)
+                          in destinations)
+                        NavigationRailDestination(
+                          icon: Icon(icon),
+                          selectedIcon: Icon(selectedIcon),
+                          label: Text(label),
+                        ),
+                    ],
+                  ),
+                  const VerticalDivider(width: 1),
+                  Expanded(
+                    child: LayoutBuilder(
+                      builder: (BuildContext context,
+                          BoxConstraints constraints,) {
+                        final double inset =
+                            ((constraints.maxWidth - 1100) / 2)
+                                .clamp(0.0, double.infinity);
+                        return Padding(
+                          padding: EdgeInsets.symmetric(horizontal: inset),
+                          child: stack,
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              )
+            : stack,
+        bottomNavigationBar: wide
+            ? null
+            : NavigationBar(
+                selectedIndex: currentIndex,
+                onDestinationSelected: selectTab,
+                destinations: <NavigationDestination>[
+                  for (final (IconData icon, IconData selectedIcon, String label)
+                      in destinations)
+                    NavigationDestination(
+                      icon: Icon(icon),
+                      selectedIcon: Icon(selectedIcon),
+                      label: label,
+                    ),
+                ],
+              ),
       ),
     );
   }
