@@ -57,6 +57,16 @@ class TransmissionHome extends ConsumerWidget {
           true;
     }
 
+    // At wide widths (desktop, tablet landscape) the bottom bar becomes a
+    // rail beside the content; below the breakpoint it is unchanged.
+    final bool wide = MediaQuery.sizeOf(context).width >= 1100;
+
+    const List<(IconData, IconData, String)> destinations =
+        <(IconData, IconData, String)>[
+      (Icons.download_outlined, Icons.download, 'Torrents'),
+      (Icons.settings_outlined, Icons.settings, 'Settings'),
+    ];
+
     return Scaffold(
       drawerEdgeDragWidth:
           drawer != null ? MediaQuery.sizeOf(context).width * 0.15 : null,
@@ -106,7 +116,25 @@ class TransmissionHome extends ConsumerWidget {
           return false;
         },
         child: Builder(
-          builder: (BuildContext context) => PopScope<Object?>(
+          builder: (BuildContext context) {
+            final Widget stack = IndexedStack(
+              index: tab,
+              children: <Widget>[
+                // The torrents tab owns the drawer-opening button in its own
+                // app bar, so it is handed the callback rather than reaching
+                // for the outer Scaffold itself.
+                TransmissionTorrentsTab(
+                  instance: instance,
+                  onOpenDrawer: () => Scaffold.of(context).openDrawer(),
+                  onOpenFilters: () => Scaffold.of(context).openEndDrawer(),
+                ),
+                TransmissionSettingsTab(
+                  instance: instance,
+                  onOpenDrawer: () => Scaffold.of(context).openDrawer(),
+                ),
+              ],
+            );
+            return PopScope<Object?>(
             canPop: false,
             onPopInvokedWithResult: (bool didPop, Object? _) {
               if (didPop) return;
@@ -143,41 +171,45 @@ class TransmissionHome extends ConsumerWidget {
               }
               GoRouter.of(context).goNamed(AtriumRoutes.dashboardName);
             },
-            child: IndexedStack(
-              index: tab,
-              children: <Widget>[
-                // The torrents tab owns the drawer-opening button in its own
-                // app bar, so it is handed the callback rather than reaching
-                // for the outer Scaffold itself.
-                TransmissionTorrentsTab(
-                  instance: instance,
-                  onOpenDrawer: () => Scaffold.of(context).openDrawer(),
-                  onOpenFilters: () => Scaffold.of(context).openEndDrawer(),
-                ),
-                TransmissionSettingsTab(
-                  instance: instance,
-                  onOpenDrawer: () => Scaffold.of(context).openDrawer(),
-                ),
-              ],
-            ),
-          ),
+            child: wide
+                  ? Row(
+                      children: <Widget>[
+                        NavigationRail(
+                          selectedIndex: tab,
+                          labelType: NavigationRailLabelType.all,
+                          onDestinationSelected: selectTab,
+                          destinations: <NavigationRailDestination>[
+                            for (final (IconData icon, IconData selectedIcon, String label)
+                                in destinations)
+                              NavigationRailDestination(
+                                icon: Icon(icon),
+                                selectedIcon: Icon(selectedIcon),
+                                label: Text(label),
+                              ),
+                          ],
+                        ),
+                        const VerticalDivider(width: 1),
+                        Expanded(child: stack),
+                      ],
+                    )
+                  : stack,            );
+          },
         ),
       ),
-      bottomNavigationBar: AtriumBottomNav(
+      bottomNavigationBar: wide
+          ? null
+          : AtriumBottomNav(
         visible: navbarVisible,
         selectedIndex: tab,
         onDestinationSelected: selectTab,
-        destinations: const <NavigationDestination>[
-          NavigationDestination(
-            icon: Icon(Icons.download_outlined),
-            selectedIcon: Icon(Icons.download),
-            label: 'Torrents',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.settings_outlined),
-            selectedIcon: Icon(Icons.settings),
-            label: 'Settings',
-          ),
+        destinations: <NavigationDestination>[
+          for (final (IconData icon, IconData selectedIcon, String label)
+              in destinations)
+            NavigationDestination(
+              icon: Icon(icon),
+              selectedIcon: Icon(selectedIcon),
+              label: label,
+            ),
         ],
       ),
     );

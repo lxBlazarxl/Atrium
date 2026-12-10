@@ -217,7 +217,10 @@ class _TransmissionTorrentsTabState
             messageText: 'Last updated at %T',
           ),
           onRefresh: () async => _refresh(),
-          child: CustomScrollView(
+          child: LayoutBuilder(
+            builder: (BuildContext context, BoxConstraints constraints) {
+              final bool wide = constraints.maxWidth >= 1080;
+              return CustomScrollView(
             controller: _scroll,
             physics: const AlwaysScrollableScrollPhysics(),
             slivers: <Widget>[
@@ -275,6 +278,46 @@ class _TransmissionTorrentsTabState
                           ),
                   ),
                 )
+              else if (wide)
+                // At wide widths the same rows lay out in a two-column
+                // grid instead of stretching edge to edge.
+                SliverPadding(
+                  padding: const EdgeInsets.only(bottom: 96),
+                  sliver: SliverGrid(
+                    gridDelegate:
+                        SliverGridDelegateWithMaxCrossAxisExtent(
+                      maxCrossAxisExtent: 620,
+                      crossAxisSpacing: Insets.md,
+                      mainAxisSpacing: Insets.md,
+                      mainAxisExtent: compact ? 116 : 220,
+                    ),
+                    delegate: SliverChildBuilderDelegate(
+                      (BuildContext context, int index) {
+                        final TransmissionTorrent t = list[index];
+                        return TransmissionTorrentRow(
+                          torrent: t,
+                          compact: compact,
+                          selected: selection.contains(t.hashString),
+                          selectionMode: selection.isNotEmpty,
+                          labelsSupported: labelsSupported,
+                          onTap: () => selection.isNotEmpty
+                              ? _toggleSelected(t.hashString)
+                              : _openDetail(t),
+                          onLongPress: () => _toggleSelected(t.hashString),
+                          onAction: (TransmissionTorrentAction a) =>
+                              performTransmissionAction(
+                            context,
+                            ref,
+                            instance,
+                            a,
+                            <TransmissionTorrent>[t],
+                          ),
+                        );
+                      },
+                      childCount: list.length,
+                    ),
+                  ),
+                )
               else
                 SliverPadding(
                   padding: const EdgeInsets.only(bottom: 96),
@@ -305,6 +348,8 @@ class _TransmissionTorrentsTabState
                   ),
                 ),
             ],
+              );
+            },
           ),
         ),
       ),
