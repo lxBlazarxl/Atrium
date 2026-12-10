@@ -12,12 +12,17 @@ class NzbgetHome extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // At wide widths the tab bar hugs the left edge at its natural width
+    // instead of stretching tabs across the whole window.
+    final bool wide = MediaQuery.sizeOf(context).width >= 1100;
     return DefaultTabController(
       length: 2,
       child: Column(
         children: <Widget>[
-          const TabBar(
-            tabs: <Widget>[
+          TabBar(
+            isScrollable: wide,
+            tabAlignment: wide ? TabAlignment.start : null,
+            tabs: const <Widget>[
               Tab(text: 'Queue', icon: Icon(Icons.download_outlined)),
               Tab(text: 'History', icon: Icon(Icons.history)),
             ],

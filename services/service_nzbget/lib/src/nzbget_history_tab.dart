@@ -49,7 +49,16 @@ class NzbgetHistoryTab extends ConsumerWidget {
         return EasyRefresh(
           header: const ClassicHeader(),
           onRefresh: () async => ref.invalidate(nzbgetHistoryProvider(instance)),
-          child: ListView.builder(
+          // At wide widths the entries cap at a readable width, centered,
+          // instead of stretching edge to edge.
+          child: LayoutBuilder(
+            builder: (BuildContext context, BoxConstraints constraints) {
+              final double inset = constraints.maxWidth >= 1080
+                  ? ((constraints.maxWidth - 900) / 2).clamp(0.0, double.infinity)
+                  : 0;
+              return Padding(
+                padding: EdgeInsets.symmetric(horizontal: inset),
+                child: ListView.builder(
             padding: Insets.page,
             itemCount: entries.length,
             itemBuilder: (BuildContext context, int index) {
@@ -120,6 +129,9 @@ class NzbgetHistoryTab extends ConsumerWidget {
                       },
                     ),
                   ],
+                ),
+              );
+            },
                 ),
               );
             },

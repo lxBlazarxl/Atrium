@@ -114,8 +114,12 @@ class _NzbgetQueueTabState extends ConsumerState<NzbgetQueueTab> {
           },
           onAdd: () => showNzbgetAddSheet(context, widget.instance),
         );
+        // At wide widths the (reorderable) queue caps at a readable width,
+        // centered, instead of stretching edge to edge. A grid would break
+        // drag-to-reorder, which is the queue's primary gesture.
+        final Widget body;
         if (_working.isEmpty) {
-          return EasyRefresh(
+          body = EasyRefresh(
             header: const ClassicHeader(),
             onRefresh: () async => _refresh(ref),
             child: ListView(
@@ -131,10 +135,10 @@ class _NzbgetQueueTabState extends ConsumerState<NzbgetQueueTab> {
               ],
             ),
           );
-        }
         // ReorderableListView owns the scrolling; the summary rides as the
         // header. Drag handles are explicit so taps open the action sheet.
-        return ReorderableListView.builder(
+        } else {
+          body = ReorderableListView.builder(
           padding: Insets.page,
           buildDefaultDragHandles: false,
           header: Padding(
@@ -196,6 +200,18 @@ class _NzbgetQueueTabState extends ConsumerState<NzbgetQueueTab> {
                 dragIndex: index,
                 onTap: () => _showGroupSheet(context, ref, group),
               ),
+            );
+          },
+          );
+        }
+        return LayoutBuilder(
+          builder: (BuildContext context, BoxConstraints constraints) {
+            final double inset = constraints.maxWidth >= 1080
+                ? ((constraints.maxWidth - 900) / 2).clamp(0.0, double.infinity)
+                : 0;
+            return Padding(
+              padding: EdgeInsets.symmetric(horizontal: inset),
+              child: body,
             );
           },
         );
