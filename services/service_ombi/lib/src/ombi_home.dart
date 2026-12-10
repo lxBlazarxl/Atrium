@@ -5,6 +5,7 @@ import 'package:core_router/core_router.dart';
 import 'package:core_ui/core_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
 import 'package:go_router/go_router.dart';
 
 import 'models/ombi_models.dart';
@@ -71,6 +72,16 @@ class _OmbiHomeState extends ConsumerState<OmbiHome> {
   @override
   Widget build(BuildContext context) {
     final Instance instance = widget.instance;
+    // At wide widths (desktop, tablet landscape) the bottom bar becomes a
+    // rail beside the content; below the breakpoint it is unchanged.
+    final bool wide = MediaQuery.sizeOf(context).width >= 1100;
+
+    const List<(IconData, IconData, String)> destinations =
+        <(IconData, IconData, String)>[
+      (Icons.playlist_play, Icons.playlist_play, 'Requests'),
+      (Icons.explore_outlined, Icons.explore, 'Discover'),
+    ];
+
     return Scaffold(
       drawer: widget.drawer,
       appBar: AppBar(
@@ -101,7 +112,20 @@ class _OmbiHomeState extends ConsumerState<OmbiHome> {
         ],
       ),
       body: Builder(
-        builder: (BuildContext context) => PopScope<Object?>(
+        builder: (BuildContext context) {
+          final Widget stack = IndexedStack(
+            index: _tab,
+            children: <Widget>[
+              // Built from this state rather than a tab widget of its own,
+              // so the chosen kind and filter survive a trip to Discover.
+              _requests(),
+              if (_discoverOpened)
+                OmbiDiscoverTab(instance: instance)
+              else
+                const SizedBox.shrink(),
+            ],
+          );
+          return PopScope<Object?>(
           canPop: false,
           onPopInvokedWithResult: (bool didPop, Object? _) {
             if (didPop) {
@@ -118,34 +142,45 @@ class _OmbiHomeState extends ConsumerState<OmbiHome> {
             }
             GoRouter.of(context).goNamed(AtriumRoutes.dashboardName);
           },
-          child: IndexedStack(
-            index: _tab,
-            children: <Widget>[
-              // Built from this state rather than a tab widget of its own,
-              // so the chosen kind and filter survive a trip to Discover.
-              _requests(),
-              if (_discoverOpened)
-                OmbiDiscoverTab(instance: instance)
-              else
-                const SizedBox.shrink(),
-            ],
-          ),
-        ),
+          child: wide
+              ? Row(
+                  children: <Widget>[
+                    NavigationRail(
+                      selectedIndex: _tab,
+                      labelType: NavigationRailLabelType.all,
+                      onDestinationSelected: _openTab,
+                      destinations: <NavigationRailDestination>[
+                        for (final (IconData icon, IconData selectedIcon, String label)
+                            in destinations)
+                          NavigationRailDestination(
+                            icon: Icon(icon),
+                            selectedIcon: Icon(selectedIcon),
+                            label: Text(label),
+                          ),
+                      ],
+                    ),
+                    const VerticalDivider(width: 1),
+                    Expanded(child: stack),
+                  ],
+                )
+              : stack,
+          );
+        },
       ),
-      bottomNavigationBar: AtriumBottomNav(
+      bottomNavigationBar: wide
+          ? null
+          : AtriumBottomNav(
         visible: true,
         selectedIndex: _tab,
         onDestinationSelected: _openTab,
-        destinations: const <NavigationDestination>[
-          NavigationDestination(
-            icon: Icon(Icons.playlist_play),
-            label: 'Requests',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.explore_outlined),
-            selectedIcon: Icon(Icons.explore),
-            label: 'Discover',
-          ),
+        destinations: <NavigationDestination>[
+          for (final (IconData icon, IconData selectedIcon, String label)
+              in destinations)
+            NavigationDestination(
+              icon: Icon(icon),
+              selectedIcon: Icon(selectedIcon),
+              label: label,
+            ),
         ],
       ),
     );
@@ -316,29 +351,18 @@ class _RequestList extends ConsumerWidget {
               },
               child: EasyRefresh(
                 onRefresh: refresh,
-                child: ListView.builder(
-                  padding: const EdgeInsets.only(
-                    top: Insets.xs,
-                    bottom: Insets.xl,
-                  ),
-                  itemCount: state.items.length + (state.loadingMore ? 1 : 0),
-                  itemBuilder: (BuildContext context, int i) {
-                    if (i >= state.items.length) {
-                      return const Padding(
-                        padding: EdgeInsets.all(Insets.md),
-                        child: Center(child: CircularProgressIndicator()),
-                      );
-                    }
-                    final OmbiRequest request = state.items[i];
-                    final OmbiSearchHit? title = request.asSearchHit;
-                    return Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                        Insets.lg,
-                        0,
-                        Insets.lg,
-                        Insets.md,
-                      ),
-                      child: OmbiRequestCard(
+                child: LayoutBuilder(
+                  builder: (BuildContext context, BoxConstraints constraints) {
+                    Widget cardFor(int i) {
+                      if (i >= state.items.length) {
+                        return const Padding(
+                          padding: EdgeInsets.all(Insets.md),
+                          child: Center(child: CircularProgressIndicator()),
+                        );
+                      }
+                      final OmbiRequest request = state.items[i];
+                      final OmbiSearchHit? title = request.asSearchHit;
+                      return OmbiRequestCard(
                         request: request,
                         onOpen: title == null
                             ? null
@@ -353,7 +377,50 @@ class _RequestList extends ConsumerWidget {
                             denyOmbiRequest(context, ref, instance, request),
                         onDelete: () =>
                             deleteOmbiRequest(context, ref, instance, request),
+                      );
+                    }
+
+                    final int count =
+                        state.items.length + (state.loadingMore ? 1 : 0);
+                    // At wide widths the request cards (variable heights)
+                    // lay out in a masonry grid instead of one stretched
+                    // column. Infinite scroll still fires off the
+                    // NotificationListener above.
+                    if (constraints.maxWidth >= 1080) {
+                      return MasonryGridView.extent(
+                        padding: const EdgeInsets.fromLTRB(
+                          Insets.lg,
+                          Insets.xs,
+                          Insets.lg,
+                          Insets.xl,
+                        ),
+                        maxCrossAxisExtent: 620,
+                        crossAxisSpacing: Insets.md,
+                        mainAxisSpacing: Insets.md,
+                        itemCount: count,
+                        itemBuilder: (BuildContext context, int i) => cardFor(i),
+                      );
+                    }
+                    return ListView.builder(
+                      padding: const EdgeInsets.only(
+                        top: Insets.xs,
+                        bottom: Insets.xl,
                       ),
+                      itemCount: count,
+                      itemBuilder: (BuildContext context, int i) {
+                        if (i >= state.items.length) {
+                          return cardFor(i);
+                        }
+                        return Padding(
+                          padding: const EdgeInsets.fromLTRB(
+                            Insets.lg,
+                            0,
+                            Insets.lg,
+                            Insets.md,
+                          ),
+                          child: cardFor(i),
+                        );
+                      },
                     );
                   },
                 ),
