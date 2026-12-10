@@ -287,7 +287,16 @@ class _GluetunHomeState extends ConsumerState<GluetunHome> {
         messageText: 'Last updated at %T',
       ),
       onRefresh: () async => _refreshAll(),
-      child: ListView(
+      // At wide widths the card column caps at 1100dp, centered, instead
+      // of stretching edge to edge.
+      child: LayoutBuilder(
+        builder: (BuildContext context, BoxConstraints constraints) {
+          final double inset = constraints.maxWidth >= 1080
+              ? ((constraints.maxWidth - 1100) / 2).clamp(0.0, double.infinity)
+              : 0;
+          return Padding(
+            padding: EdgeInsets.symmetric(horizontal: inset),
+            child: ListView(
         padding: Insets.page,
         children: <Widget>[
           // VPN Control Card Banner
@@ -729,6 +738,9 @@ class _GluetunHomeState extends ConsumerState<GluetunHome> {
             ),
           ),
         ],
+            ),
+          );
+        },
       ),
     );
   }
