@@ -31,6 +31,27 @@ class Aria2Home extends ConsumerWidget {
       aria2BottomNavVisibleProvider(instance),
     );
 
+    // At wide widths (desktop, tablet landscape) the bottom bar becomes a
+    // rail beside the content; below the breakpoint it is unchanged.
+    final bool wide = MediaQuery.sizeOf(context).width >= 1100;
+
+    void selectTab(int index) {
+      if (index == currentIndex) {
+        ref
+            .read(aria2ScrollToTopProvider((instance, index)).notifier)
+            .update((int state) => state + 1);
+      } else {
+        ref.read(aria2ActiveTabProvider(instance).notifier).state = index;
+      }
+    }
+
+    const List<(IconData, IconData, String)> destinations =
+        <(IconData, IconData, String)>[
+      (Icons.download_outlined, Icons.download, 'Downloads'),
+      (Icons.settings_outlined, Icons.settings, 'Settings'),
+      (Icons.computer_outlined, Icons.computer, 'System'),
+    ];
+
     return Scaffold(
       drawerEdgeDragWidth: drawer != null
           ? MediaQuery.sizeOf(context).width * 0.15
@@ -93,6 +114,8 @@ class Aria2Home extends ConsumerWidget {
               Aria2SettingsTab(instance: instance, onOpenDrawer: openDrawer),
               Aria2SystemTab(instance: instance, onOpenDrawer: openDrawer),
             ];
+            final Widget stack =
+                IndexedStack(index: currentIndex, children: tabs);
 
             return PopScope<Object?>(
               canPop: false,
@@ -138,12 +161,35 @@ class Aria2Home extends ConsumerWidget {
                 // 5. Exit to Dashboard
                 GoRouter.of(context).go(AtriumRoutes.dashboard);
               },
-              child: IndexedStack(index: currentIndex, children: tabs),
+              child: wide
+                  ? Row(
+                      children: <Widget>[
+                        NavigationRail(
+                          selectedIndex: currentIndex,
+                          labelType: NavigationRailLabelType.all,
+                          onDestinationSelected: selectTab,
+                          destinations: <NavigationRailDestination>[
+                            for (final (IconData icon, IconData selectedIcon, String label)
+                                in destinations)
+                              NavigationRailDestination(
+                                icon: Icon(icon),
+                                selectedIcon: Icon(selectedIcon),
+                                label: Text(label),
+                              ),
+                          ],
+                        ),
+                        const VerticalDivider(width: 1),
+                        Expanded(child: stack),
+                      ],
+                    )
+                  : stack,
             );
           },
         ),
       ),
-      bottomNavigationBar: AnimatedContainer(
+      bottomNavigationBar: wide
+          ? null
+          : AnimatedContainer(
         duration: const Duration(milliseconds: 200),
         height: isNavbarVisible ? 80 : 0,
         child: SingleChildScrollView(
@@ -152,34 +198,15 @@ class Aria2Home extends ConsumerWidget {
             height: 80,
             child: NavigationBar(
               selectedIndex: currentIndex,
-              onDestinationSelected: (int index) {
-                if (index == currentIndex) {
-                  ref
-                      .read(
-                        aria2ScrollToTopProvider((instance, index)).notifier,
-                      )
-                      .update((int state) => state + 1);
-                } else {
-                  ref.read(aria2ActiveTabProvider(instance).notifier).state =
-                      index;
-                }
-              },
-              destinations: const <NavigationDestination>[
-                NavigationDestination(
-                  icon: Icon(Icons.download_outlined),
-                  selectedIcon: Icon(Icons.download),
-                  label: 'Downloads',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.settings_outlined),
-                  selectedIcon: Icon(Icons.settings),
-                  label: 'Settings',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.computer_outlined),
-                  selectedIcon: Icon(Icons.computer),
-                  label: 'System',
-                ),
+              onDestinationSelected: selectTab,
+              destinations: <NavigationDestination>[
+                for (final (IconData icon, IconData selectedIcon, String label)
+                    in destinations)
+                  NavigationDestination(
+                    icon: Icon(icon),
+                    selectedIcon: Icon(selectedIcon),
+                    label: label,
+                  ),
               ],
             ),
           ),

@@ -605,184 +605,8 @@ class _Aria2DownloadsTabState extends ConsumerState<Aria2DownloadsTab> {
           final int pausedCount = data.waiting.where((d) => d.isPaused).length;
           final int errorCount = data.stopped.where((d) => d.isError).length;
 
-          return EasyRefresh(
-            header: const ClassicHeader(),
-            onRefresh: () async => _refresh(),
-            child: CustomScrollView(
-              controller: _scrollController,
-              physics: const AlwaysScrollableScrollPhysics(),
-              slivers: <Widget>[
-                // Global Telemetry Hero Card
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                      Insets.md,
-                      Insets.sm,
-                      Insets.md,
-                      Insets.xs,
-                    ),
-                    child: Material(
-                      color: cs.surfaceContainerLow,
-                      borderRadius: BorderRadius.circular(16),
-                      child: Padding(
-                        padding: const EdgeInsets.all(Insets.md),
-                        child: Column(
-                          children: <Widget>[
-                            Row(
-                              children: <Widget>[
-                                Expanded(
-                                  child: _HeroMetric(
-                                    icon: Icons.arrow_downward_rounded,
-                                    value: aria2FmtRate(data.stat.downloadSpeed),
-                                    label: 'Download',
-                                    color: cs.primary,
-                                  ),
-                                ),
-                                Expanded(
-                                  child: _HeroMetric(
-                                    icon: Icons.arrow_upward_rounded,
-                                    value: aria2FmtRate(data.stat.uploadSpeed),
-                                    label: 'Upload',
-                                    color: cs.tertiary,
-                                  ),
-                                ),
-                                Expanded(
-                                  child: _HeroMetric(
-                                    icon: data.version.version.isNotEmpty
-                                        ? Icons.info_outline
-                                        : Icons.swap_vert_rounded,
-                                    value: data.version.version.isNotEmpty
-                                        ? data.version.version
-                                        : '$activeCount / ${data.waiting.length}',
-                                    label: data.version.version.isNotEmpty
-                                        ? 'aria2'
-                                        : 'Active / Queued',
-                                    color: cs.onSurfaceVariant,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            if (data.stopped.isNotEmpty || data.stat.numStopped > 0) ...<Widget>[
-                              const SizedBox(height: Insets.sm),
-                              Row(
-                                mainAxisAlignment: MainAxisAlignment.end,
-                                children: <Widget>[
-                                  TextButton.icon(
-                                    icon: const Icon(
-                                      Icons.cleaning_services_outlined,
-                                      size: 16,
-                                    ),
-                                    label: Text(
-                                      'Clear finished (${data.stat.numStopped > 0 ? data.stat.numStopped : data.stopped.length})',
-                                    ),
-                                    onPressed: () => _run(
-                                      context,
-                                      (Aria2Api api) => api.purgeDownloadResult(),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-
-                // Unified Filter Segmented Chips
-                SliverToBoxAdapter(
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: Insets.md,
-                      vertical: Insets.xs,
-                    ),
-                    child: Row(
-                      children: <Widget>[
-                        for (final Aria2TransfersFilter f
-                            in Aria2TransfersFilter.values) ...<Widget>[
-                          FilterChip(
-                            label: Text(switch (f) {
-                              Aria2TransfersFilter.all =>
-                                '${f.label} (${allDownloads.length})',
-                              Aria2TransfersFilter.active =>
-                                '${f.label} ($activeCount)',
-                              Aria2TransfersFilter.waiting =>
-                                '${f.label} ($waitingCount)',
-                              Aria2TransfersFilter.completed =>
-                                '${f.label} ($completedCount)',
-                              Aria2TransfersFilter.paused =>
-                                '${f.label} ($pausedCount)',
-                              Aria2TransfersFilter.error =>
-                                '${f.label} ($errorCount)',
-                            }),
-                            selected: filter == f,
-                            onSelected: (bool selected) {
-                              if (selected) {
-                                ref
-                                    .read(
-                                      aria2TransfersFilterProvider(
-                                        widget.instance,
-                                      ).notifier,
-                                    )
-                                    .state = f;
-                              }
-                            },
-                          ),
-                          const SizedBox(width: Insets.xs),
-                        ],
-                      ],
-                    ),
-                  ),
-                ),
-
-                if (visibleDownloads.isEmpty)
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.only(top: Insets.xl * 2),
-                      child: EmptyView(
-                        icon: switch (filter) {
-                          Aria2TransfersFilter.all =>
-                            Icons.download_done_outlined,
-                          Aria2TransfersFilter.active => Icons.arrow_downward,
-                          Aria2TransfersFilter.waiting => Icons.schedule,
-                          Aria2TransfersFilter.completed =>
-                            Icons.check_circle_outline,
-                          Aria2TransfersFilter.paused => Icons.pause,
-                          Aria2TransfersFilter.error => Icons.error_outline,
-                        },
-                        title: switch (filter) {
-                          Aria2TransfersFilter.all => 'No downloads yet',
-                          Aria2TransfersFilter.active =>
-                            'Nothing downloading right now',
-                          Aria2TransfersFilter.waiting => 'Queue is empty',
-                          Aria2TransfersFilter.completed =>
-                            'No completed downloads',
-                          Aria2TransfersFilter.paused => 'No paused downloads',
-                          Aria2TransfersFilter.error => 'No errored downloads',
-                        },
-                        message: query.isNotEmpty
-                            ? 'No downloads match "$query".'
-                            : 'Tap "+" below to add a direct URL, magnet, or torrent file.',
-                      ),
-                    ),
-                  )
-                else
-                  SliverPadding(
-                    padding: const EdgeInsets.only(bottom: 90),
-                    sliver: SliverList.builder(
-                      itemCount: visibleDownloads.length,
-                      itemBuilder: (BuildContext context, int index) {
-                        final Aria2Download download = visibleDownloads[index];
-                        return Padding(
-                          padding: const EdgeInsets.fromLTRB(
-                            Insets.md,
-                            Insets.xs,
-                            Insets.md,
-                            Insets.xs,
-                          ),
-                          child: _UnifiedTransferCard(
+          Widget cardFor(Aria2Download download) {
+            return _UnifiedTransferCard(
                             download: download,
                             isSelected: selection.contains(download.gid),
                             isSelecting: isSelecting,
@@ -981,12 +805,219 @@ class _Aria2DownloadsTabState extends ConsumerState<Aria2DownloadsTab> {
                                 );
                               }
                             }),
+                          );
+          }
+
+          return EasyRefresh(
+            header: const ClassicHeader(),
+            onRefresh: () async => _refresh(),
+            child: LayoutBuilder(
+              builder: (BuildContext context, BoxConstraints constraints) {
+                final bool wide = constraints.maxWidth >= 1080;
+                return CustomScrollView(
+              controller: _scrollController,
+              physics: const AlwaysScrollableScrollPhysics(),
+              slivers: <Widget>[
+                // Global Telemetry Hero Card
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      Insets.md,
+                      Insets.sm,
+                      Insets.md,
+                      Insets.xs,
+                    ),
+                    child: Material(
+                      color: cs.surfaceContainerLow,
+                      borderRadius: BorderRadius.circular(16),
+                      child: Padding(
+                        padding: const EdgeInsets.all(Insets.md),
+                        child: Column(
+                          children: <Widget>[
+                            Row(
+                              children: <Widget>[
+                                Expanded(
+                                  child: _HeroMetric(
+                                    icon: Icons.arrow_downward_rounded,
+                                    value: aria2FmtRate(data.stat.downloadSpeed),
+                                    label: 'Download',
+                                    color: cs.primary,
+                                  ),
+                                ),
+                                Expanded(
+                                  child: _HeroMetric(
+                                    icon: Icons.arrow_upward_rounded,
+                                    value: aria2FmtRate(data.stat.uploadSpeed),
+                                    label: 'Upload',
+                                    color: cs.tertiary,
+                                  ),
+                                ),
+                                Expanded(
+                                  child: _HeroMetric(
+                                    icon: data.version.version.isNotEmpty
+                                        ? Icons.info_outline
+                                        : Icons.swap_vert_rounded,
+                                    value: data.version.version.isNotEmpty
+                                        ? data.version.version
+                                        : '$activeCount / ${data.waiting.length}',
+                                    label: data.version.version.isNotEmpty
+                                        ? 'aria2'
+                                        : 'Active / Queued',
+                                    color: cs.onSurfaceVariant,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            if (data.stopped.isNotEmpty || data.stat.numStopped > 0) ...<Widget>[
+                              const SizedBox(height: Insets.sm),
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.end,
+                                children: <Widget>[
+                                  TextButton.icon(
+                                    icon: const Icon(
+                                      Icons.cleaning_services_outlined,
+                                      size: 16,
+                                    ),
+                                    label: Text(
+                                      'Clear finished (${data.stat.numStopped > 0 ? data.stat.numStopped : data.stopped.length})',
+                                    ),
+                                    onPressed: () => _run(
+                                      context,
+                                      (Aria2Api api) => api.purgeDownloadResult(),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+
+                // Unified Filter Segmented Chips
+                SliverToBoxAdapter(
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: Insets.md,
+                      vertical: Insets.xs,
+                    ),
+                    child: Row(
+                      children: <Widget>[
+                        for (final Aria2TransfersFilter f
+                            in Aria2TransfersFilter.values) ...<Widget>[
+                          FilterChip(
+                            label: Text(switch (f) {
+                              Aria2TransfersFilter.all =>
+                                '${f.label} (${allDownloads.length})',
+                              Aria2TransfersFilter.active =>
+                                '${f.label} ($activeCount)',
+                              Aria2TransfersFilter.waiting =>
+                                '${f.label} ($waitingCount)',
+                              Aria2TransfersFilter.completed =>
+                                '${f.label} ($completedCount)',
+                              Aria2TransfersFilter.paused =>
+                                '${f.label} ($pausedCount)',
+                              Aria2TransfersFilter.error =>
+                                '${f.label} ($errorCount)',
+                            }),
+                            selected: filter == f,
+                            onSelected: (bool selected) {
+                              if (selected) {
+                                ref
+                                    .read(
+                                      aria2TransfersFilterProvider(
+                                        widget.instance,
+                                      ).notifier,
+                                    )
+                                    .state = f;
+                              }
+                            },
                           ),
+                          const SizedBox(width: Insets.xs),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+
+                if (visibleDownloads.isEmpty)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: Insets.xl * 2),
+                      child: EmptyView(
+                        icon: switch (filter) {
+                          Aria2TransfersFilter.all =>
+                            Icons.download_done_outlined,
+                          Aria2TransfersFilter.active => Icons.arrow_downward,
+                          Aria2TransfersFilter.waiting => Icons.schedule,
+                          Aria2TransfersFilter.completed =>
+                            Icons.check_circle_outline,
+                          Aria2TransfersFilter.paused => Icons.pause,
+                          Aria2TransfersFilter.error => Icons.error_outline,
+                        },
+                        title: switch (filter) {
+                          Aria2TransfersFilter.all => 'No downloads yet',
+                          Aria2TransfersFilter.active =>
+                            'Nothing downloading right now',
+                          Aria2TransfersFilter.waiting => 'Queue is empty',
+                          Aria2TransfersFilter.completed =>
+                            'No completed downloads',
+                          Aria2TransfersFilter.paused => 'No paused downloads',
+                          Aria2TransfersFilter.error => 'No errored downloads',
+                        },
+                        message: query.isNotEmpty
+                            ? 'No downloads match "$query".'
+                            : 'Tap "+" below to add a direct URL, magnet, or torrent file.',
+                      ),
+                    ),
+                  )
+                else if (wide)
+                  SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(
+                      Insets.md,
+                      Insets.xs,
+                      Insets.md,
+                      90,
+                    ),
+                    sliver: SliverGrid(
+                      gridDelegate:
+                          const SliverGridDelegateWithMaxCrossAxisExtent(
+                        maxCrossAxisExtent: 620,
+                        crossAxisSpacing: Insets.md,
+                        mainAxisSpacing: Insets.md,
+                        mainAxisExtent: 176,
+                      ),
+                      delegate: SliverChildBuilderDelegate(
+                        (BuildContext context, int index) =>
+                            cardFor(visibleDownloads[index]),
+                        childCount: visibleDownloads.length,
+                      ),
+                    ),
+                  )
+                else
+                  SliverPadding(
+                    padding: const EdgeInsets.only(bottom: 90),
+                    sliver: SliverList.builder(
+                      itemCount: visibleDownloads.length,
+                      itemBuilder: (BuildContext context, int index) {
+                        return Padding(
+                          padding: const EdgeInsets.fromLTRB(
+                            Insets.md,
+                            Insets.xs,
+                            Insets.md,
+                            Insets.xs,
+                          ),
+                          child: cardFor(visibleDownloads[index]),
                         );
                       },
                     ),
                   ),
               ],
+                );
+              },
             ),
           );
         },
