@@ -29,6 +29,42 @@ class CleanuparrHome extends ConsumerWidget {
     final int activeStrikesCount =
         ref.watch(cleanuparrActiveStrikesCountProvider(instance));
 
+    // At wide widths (desktop, tablet landscape) the bottom bar becomes a
+    // rail beside the content, and the tab content caps at a centered
+    // readable width; below the breakpoint it is unchanged.
+    final bool wide = MediaQuery.sizeOf(context).width >= 1100;
+
+    void selectTab(int index) {
+      ref.read(cleanuparrTabProvider(instance).notifier).state = index;
+    }
+
+    final List<(Widget, Widget, String)> destinations =
+        <(Widget, Widget, String)>[
+      (
+        const Icon(Icons.dashboard_outlined),
+        const Icon(Icons.dashboard),
+        'Overview',
+      ),
+      (
+        Badge(
+          isLabelVisible: activeStrikesCount > 0,
+          label: Text('$activeStrikesCount'),
+          child: const Icon(Icons.gavel_outlined),
+        ),
+        Badge(
+          isLabelVisible: activeStrikesCount > 0,
+          label: Text('$activeStrikesCount'),
+          child: const Icon(Icons.gavel),
+        ),
+        'Strikes',
+      ),
+      (
+        const Icon(Icons.receipt_long_outlined),
+        const Icon(Icons.receipt_long),
+        'Events',
+      ),
+    ];
+
     return Scaffold(
       drawerEdgeDragWidth: drawer != null ? 32 : null,
       drawer: drawer,
@@ -94,42 +130,60 @@ class CleanuparrHome extends ConsumerWidget {
               // 4. Return to Dashboard
               GoRouter.of(context).go(AtriumRoutes.dashboard);
             },
-            child: IndexedStack(
-              index: currentTab,
-              children: tabs,
-            ),
+            child: wide
+                ? Row(
+                    children: <Widget>[
+                      NavigationRail(
+                        selectedIndex: currentTab,
+                        labelType: NavigationRailLabelType.all,
+                        onDestinationSelected: selectTab,
+                        destinations: <NavigationRailDestination>[
+                          for (final (Widget icon, Widget selectedIcon, String label)
+                              in destinations)
+                            NavigationRailDestination(
+                              icon: icon,
+                              selectedIcon: selectedIcon,
+                              label: Text(label),
+                            ),
+                        ],
+                      ),
+                      const VerticalDivider(width: 1),
+                      Expanded(
+                        child: LayoutBuilder(
+                          builder:
+                              (BuildContext context, BoxConstraints constraints,) {
+                            final double inset =
+                                ((constraints.maxWidth - 1100) / 2)
+                                    .clamp(0.0, double.infinity);
+                            return Padding(
+                              padding: EdgeInsets.symmetric(horizontal: inset),
+                              child: IndexedStack(
+                                index: currentTab,
+                                children: tabs,
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    ],
+                  )
+                : IndexedStack(index: currentTab, children: tabs),
           );
         },
       ),
-      bottomNavigationBar: NavigationBar(
+      bottomNavigationBar: wide
+          ? null
+          : NavigationBar(
         selectedIndex: currentTab,
-        onDestinationSelected: (int index) {
-          ref.read(cleanuparrTabProvider(instance).notifier).state = index;
-        },
+        onDestinationSelected: selectTab,
         destinations: <NavigationDestination>[
-          const NavigationDestination(
-            icon: Icon(Icons.dashboard_outlined),
-            selectedIcon: Icon(Icons.dashboard),
-            label: 'Overview',
-          ),
-          NavigationDestination(
-            icon: Badge(
-              isLabelVisible: activeStrikesCount > 0,
-              label: Text('$activeStrikesCount'),
-              child: const Icon(Icons.gavel_outlined),
+          for (final (Widget icon, Widget selectedIcon, String label)
+              in destinations)
+            NavigationDestination(
+              icon: icon,
+              selectedIcon: selectedIcon,
+              label: label,
             ),
-            selectedIcon: Badge(
-              isLabelVisible: activeStrikesCount > 0,
-              label: Text('$activeStrikesCount'),
-              child: const Icon(Icons.gavel),
-            ),
-            label: 'Strikes',
-          ),
-          const NavigationDestination(
-            icon: Icon(Icons.receipt_long_outlined),
-            selectedIcon: Icon(Icons.receipt_long),
-            label: 'Events',
-          ),
         ],
       ),
     );
