@@ -2,6 +2,7 @@ import 'package:core_models/core_models.dart';
 import 'package:core_ui/core_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
 
 import 'models/seerr_discover.dart';
 import 'models/seerr_issue.dart';
@@ -97,16 +98,32 @@ class _SeerrIssuesScreenState extends ConsumerState<SeerrIssuesScreen>
       onRefresh: () async {
               ref.invalidate(seerrIssuesProvider(args));
             },
-      child: ListView.separated(
-                  padding: Insets.page,
-                  itemCount: list.length,
-                  separatorBuilder: (_, __) =>
-                      const SizedBox(height: Insets.md),
-                  itemBuilder: (BuildContext context, int index) => _IssueCard(
-                    instance: widget.instance,
-                    issue: list[index],
-                  ),
-                ),
+      // At wide widths the issue cards lay out in a masonry grid instead
+      // of stretching edge to edge in a single column.
+      child: LayoutBuilder(
+        builder: (BuildContext context, BoxConstraints constraints) {
+          Widget card(int index) => _IssueCard(
+                instance: widget.instance,
+                issue: list[index],
+              );
+          if (constraints.maxWidth >= 1080) {
+            return MasonryGridView.extent(
+              padding: Insets.page,
+              maxCrossAxisExtent: 620,
+              crossAxisSpacing: Insets.md,
+              mainAxisSpacing: Insets.md,
+              itemCount: list.length,
+              itemBuilder: (BuildContext context, int index) => card(index),
+            );
+          }
+          return ListView.separated(
+            padding: Insets.page,
+            itemCount: list.length,
+            separatorBuilder: (_, __) => const SizedBox(height: Insets.md),
+            itemBuilder: (BuildContext context, int index) => card(index),
+          );
+        },
+      ),
     );
               
           },

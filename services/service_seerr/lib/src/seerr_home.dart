@@ -2,6 +2,7 @@ import 'package:core_models/core_models.dart';
 import 'package:core_ui/core_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
 
 import 'models/seerr_discover.dart';
 import 'models/seerr_request.dart';
@@ -30,6 +31,9 @@ class SeerrHome extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final bool issues =
         ref.watch(seerrMeProvider(instance)).value?.canSeeIssues ?? true;
+    // At wide widths the tab bar hugs the left edge at its natural width
+    // instead of stretching tabs across the whole window.
+    final bool wide = MediaQuery.sizeOf(context).width >= 1100;
     return DefaultTabController(
       // A new controller when the tab count changes, since one cannot shrink.
       key: ValueKey<bool>(issues),
@@ -37,6 +41,8 @@ class SeerrHome extends ConsumerWidget {
       child: Column(
         children: <Widget>[
           TabBar(
+            isScrollable: wide,
+            tabAlignment: wide ? TabAlignment.start : null,
             tabs: <Widget>[
               const Tab(text: 'Requests', icon: Icon(Icons.playlist_play)),
               const Tab(text: 'Discover', icon: Icon(Icons.explore_outlined)),
@@ -129,17 +135,37 @@ class _SeerrRequestsTabState extends ConsumerState<_SeerrRequestsTab>
                           ),
                         ],
                       )
-                    : ListView.separated(
-                        padding: Insets.page,
-                        itemCount: list.length,
-                        separatorBuilder: (_, __) =>
-                            const SizedBox(height: Insets.md),
-                        itemBuilder: (BuildContext context, int index) =>
-                            _RequestTile(
-                          key: ValueKey<int>(list[index].id),
-                          instance: widget.instance,
-                          request: list[index],
-                        ),
+                    : LayoutBuilder(
+                        builder:
+                            (BuildContext context, BoxConstraints constraints) {
+                          Widget tile(int index) => _RequestTile(
+                                key: ValueKey<int>(list[index].id),
+                                instance: widget.instance,
+                                request: list[index],
+                              );
+                          // At wide widths the request cards (whose heights
+                          // vary with pending actions) lay out in a masonry
+                          // grid instead of stretching edge to edge.
+                          if (constraints.maxWidth >= 1080) {
+                            return MasonryGridView.extent(
+                              padding: Insets.page,
+                              maxCrossAxisExtent: 620,
+                              crossAxisSpacing: Insets.md,
+                              mainAxisSpacing: Insets.md,
+                              itemCount: list.length,
+                              itemBuilder: (BuildContext context, int index) =>
+                                  tile(index),
+                            );
+                          }
+                          return ListView.separated(
+                            padding: Insets.page,
+                            itemCount: list.length,
+                            separatorBuilder: (_, __) =>
+                                const SizedBox(height: Insets.md),
+                            itemBuilder: (BuildContext context, int index) =>
+                                tile(index),
+                          );
+                        },
                       ),
               );
             },
